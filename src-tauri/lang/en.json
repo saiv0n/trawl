@@ -523,5 +523,7 @@
   "Kapatınca kendini günceller": "Updates itself when you close it",
   "Şimdi yeniden başlat": "Restart now",
   "Trawl {v} çıktı": "Trawl {v} is out",
-  "Güncellenemedi": "Could not update"
+  "Güncellenemedi": "Could not update",
+  "Eşler aranıyor": "Finding peers",
+  "Torrent eklenemedi": "Could not add the torrent"
 }

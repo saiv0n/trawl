@@ -65,6 +65,8 @@ On first start Trawl sets up yt-dlp, ffmpeg and deno by itself. If they are alre
 - Per-download speed limit and a connection cap per server
 - Scheduler with day selection, HTTP and SOCKS5 proxy
 - Batch add with patterns like `photo[001-120].jpg`, list export and import
+- Torrents and magnet links. A finished torrent stops instead of seeding
+- File host pages such as fuckingfast and pixeldrain turn into direct links, fresh on every start
 - Folder rules by extension or site, and per-site username and password
 
 ### Video and audio
@@ -90,6 +92,7 @@ On first start Trawl sets up yt-dlp, ffmpeg and deno by itself. If they are alre
 ### Around the app
 
 - Page grabber that finds video, audio, images, documents and stream URLs hidden in scripts, and can follow links a level or two deep
+- Pages behind bot checks are fetched with Safari's TLS fingerprint. If a FlareSolverr compatible solver runs on `127.0.0.1:8191`, it is the last resort
 - Clipboard watching, drag and drop, tray icon, notifications, start on login
 - Light and dark themes with three accent colors, English and Turkish
 
@@ -125,7 +128,7 @@ cd src-tauri
 cargo run
 ```
 
-On Linux you also need the fontconfig headers (`sudo apt install libfontconfig1-dev` on Ubuntu and Debian).
+BoringSSL is built from source, so you need CMake and Clang (libclang) too. On Linux also the fontconfig headers: `sudo apt install cmake clang libclang-dev libfontconfig1-dev` on Ubuntu and Debian.
 
 Packages are made with cargo-packager, rpm with cargo-generate-rpm:
 
@@ -136,7 +139,7 @@ cargo packager --release -f deb,appimage   # Linux
 cargo generate-rpm
 ```
 
-Pushing a `v*` tag builds every package in CI and drafts a release with them.
+Pushing a `v*` tag builds every package in CI and publishes a release once all of them are built.
 
 ## Layout
 

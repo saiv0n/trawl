@@ -1,6 +1,6 @@
 //! magnet ve .torrent, librqbit ile. biten torrent paylaşmaya devam etmiyor, gelen bağlantı da dinlenmiyor
 use crate::manager::{Manager, STOPPED};
-use crate::model::Task;
+use crate::model::{Status, Task};
 use anyhow::{anyhow, bail, Result};
 use librqbit::api::TorrentIdOrHash;
 use librqbit::limits::LimitsConfig;
@@ -13,7 +13,13 @@ use std::time::Duration;
 use tokio::sync::OnceCell;
 
 pub fn is_torrent(u: &str) -> bool {
-    u.starts_with("magnet:?") || crate::util::url_ext(u) == "torrent" || (u.ends_with(".torrent") && Path::new(u).is_file())
+    u.starts_with("magnet:?") || crate::util::url_ext(u) == "torrent" || local(u).is_some()
+}
+
+/// dosya yöneticisi .torrent'i file:// adresiyle veriyor
+fn local(u: &str) -> Option<std::path::PathBuf> {
+    let p = if u.starts_with("file://") { url::Url::parse(u).ok()?.to_file_path().ok()? } else { Path::new(u).to_path_buf() };
+    (p.extension().is_some_and(|e| e.eq_ignore_ascii_case("torrent")) && p.is_file()).then_some(p)
 }
 
 fn magnet_param(u: &str, key: &str) -> Option<String> {
@@ -44,12 +50,17 @@ async fn session() -> Result<Arc<Session>> {
 pub async fn run(t: Arc<Task>, m: Arc<Manager>) -> Result<()> {
     let (url, folder, own) = {
         let mut d = t.d.lock();
+        // üst veri gelene kadar boyut belli değil, yoklama gibi göster
+        d.status = Status::Probing;
         d.stage = "Eşler aranıyor".into();
         (d.url.clone(), d.folder.clone(), d.speed_limit)
     };
     std::fs::create_dir_all(&folder)?;
     let s = session().await?;
-    let add = if Path::new(&url).is_file() { AddTorrent::from_local_filename(&url)? } else { AddTorrent::from_url(url.clone()) };
+    let add = match local(&url) {
+        Some(p) => AddTorrent::from_local_filename(&p.to_string_lossy())?,
+        None => AddTorrent::from_url(url.clone()),
+    };
     // shortcut: hız sınırı torrent başlarken alınıyor, sonradan değişirse duraklat-sürdür gerekiyor
     let global = m.limiter.rate.load(Ordering::Relaxed);
     let lim = match (global, own * 1024) {
@@ -90,6 +101,7 @@ pub async fn run(t: Arc<Task>, m: Arc<Manager>) -> Result<()> {
             if st.total_bytes > 0 {
                 d.size = st.total_bytes;
                 d.stage.clear();
+                d.status = Status::Downloading;
             }
         }
         t.set_done(st.progress_bytes);
@@ -115,5 +127,9 @@ mod tests {
         assert!(is_torrent("https://cdimage.debian.org/x/debian-13.2.0-amd64-netinst.iso.torrent"));
         assert!(!is_torrent("https://example.com/a.iso"));
         assert_eq!(name_of("https://x.test/ubuntu.iso.torrent"), "ubuntu.iso");
+        let f = std::env::temp_dir().join(format!("trawl-t-{}.torrent", std::process::id()));
+        std::fs::write(&f, b"d4:infode").unwrap();
+        assert!(is_torrent(url::Url::from_file_path(&f).unwrap().as_str()));
+        std::fs::remove_file(f).unwrap();
     }
 }
