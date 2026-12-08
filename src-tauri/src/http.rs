@@ -232,10 +232,25 @@ pub async fn run(t: Arc<Task>, m: Arc<Manager>) -> Result<()> {
 
 /// tauri'ye bağlı değil, testte doğrudan kurulabiliyor
 pub async fn run_with(t: Arc<Task>, lim: Arc<Limiter>, conns: u32) -> Result<()> {
-    let (need_probe, url, headers) = {
+    let (mut need_probe, mut url, headers) = {
         let d = t.d.lock();
         (d.size == 0 || d.segs.is_empty(), d.url.clone(), d.headers.clone())
     };
+    // barındırma sayfası: gerçek link kısa ömürlü, her başlatmada yeniden al
+    let page = {
+        let d = t.d.lock();
+        [d.src.clone(), d.url.clone()].into_iter().find(|u| crate::hosters::is_page(u))
+    };
+    if let Some(page) = page {
+        t.d.lock().status = Status::Probing;
+        url = crate::hosters::resolve(&page).await?;
+        let mut d = t.d.lock();
+        d.src = page;
+        d.url = url.clone();
+        if d.size == 0 {
+            need_probe = true;
+        }
+    }
     if need_probe {
         t.d.lock().status = Status::Probing;
         let p = probe(&url, &headers).await?;

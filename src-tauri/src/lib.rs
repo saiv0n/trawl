@@ -1,5 +1,6 @@
 mod app;
 mod bridge;
+mod hosters;
 mod http;
 mod manager;
 mod media;
@@ -85,6 +86,18 @@ async fn analyze(url: String, headers: Option<BTreeMap<String, String>>) -> R<Va
     if !url.starts_with("http://") && !url.starts_with("https://") {
         return Err("Geçerli bir bağlantı değil".into());
     }
+    if hosters::is_page(&url) {
+        let dl = hosters::resolve(&url).await.map_err(e)?;
+        let mut p = http::probe(&dl, &h).await.map_err(e)?;
+        // görev sayfa linkini saklasın, gerçek link her başlatmada yeniden alınıyor
+        p.url = url.clone();
+        let n = hosters::name_of(&url);
+        if !n.is_empty() {
+            p.name = n;
+        }
+        let cat = category_of(&p.name);
+        return Ok(json!({"kind": "http", "http": p, "category": cat}));
+    }
     let ext = url_ext(&url);
     let direct = (is_file_ext(&ext) || ext == "m3u8" || ext == "mpd") && !is_media_host(&url);
     if direct && ext != "m3u8" && ext != "mpd" {
@@ -112,6 +125,11 @@ async fn analyze(url: String, headers: Option<BTreeMap<String, String>>) -> R<Va
         }
     }
     let page = sp.ok();
+    // dosya barındırma linkleriyle dolu sayfa (oyun, yazılım dağıtımı) fragman videosundan önemli
+    let files = page.as_ref().map(|p| p.items.iter().filter(|i| hosters::is_page(&i.url)).count()).unwrap_or(0);
+    if files >= 2 {
+        return Ok(json!({"kind": "page", "page": page}));
+    }
     if let Ok(Ok(mi)) = ym {
         if !mi.direct && (mi.kind == "playlist" || mi.has_video || mi.audio_abr > 0) {
             return Ok(json!({"kind": mi.kind.clone(), "media": mi, "page": page}));

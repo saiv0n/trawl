@@ -184,7 +184,7 @@ export component Grabber inherits Sheet {
                     padding-left: 20px;
                     padding-right: 16px;
                     spacing: 8px;
-                    Text { text: @tr("{0} seçili", Grab.picked) + Grab.sel-size; color: Theme.text-2; vertical-alignment: center; horizontal-stretch: 1; }
+                    Text { text: @tr("{0} seçili", Grab.picked) + (Grab.sel-size != "" ? " · " + Grab.sel-size : ""); color: Theme.text-2; vertical-alignment: center; horizontal-stretch: 1; }
                     Btn { large: true; text: @tr("Vazgeç"); clicked => { Grab.close(); } }
                     Btn { large: true; kind: "primary"; icon: "down"; text: @tr("{0} dosyayı indir", Grab.picked); enabled: Grab.picked > 0; clicked => { Grab.download(); } }
                 }

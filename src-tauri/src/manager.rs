@@ -540,6 +540,11 @@ impl Manager {
                         if d.kind == Kind::Media {
                             d.stage.clear();
                         }
+                    } else if crate::refresh::expired(&format!("{e:#}")) && crate::hosters::resolvable(&t.d.lock().src) && t.d.lock().refresh_tries < 3 {
+                        // barındırma linki eskidi, başlatınca yenisi alınıyor
+                        let mut d = t.d.lock();
+                        d.refresh_tries += 1;
+                        d.status = Status::Queued;
                     } else if crate::refresh::try_start(&m, &t, &format!("{e:#}")) {
                         // eklenti sayfayı açıp yeni bağlantıyı getirecek
                     } else if net_error(&e) && t.d.lock().net_retries < NET_RETRIES {

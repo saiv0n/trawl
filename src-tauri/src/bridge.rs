@@ -219,6 +219,10 @@ async fn instance(State(m): State<Arc<Manager>>, h: HeaderMap, Json(r): Json<Ins
 /// zaten açık bir Trawl varsa öne getirir, true dönerse bu örnek kapanmalı
 pub fn hand_off(url: Option<&str>) -> bool {
     use std::io::{Read, Write};
+    // geliştirirken asıl Trawl açıkken ikinci kopya denenebilsin
+    if cfg!(debug_assertions) && std::env::var_os("TRAWL_DEMO").is_some() {
+        return false;
+    }
     let Ok(mut s) = std::net::TcpStream::connect_timeout(&([127, 0, 0, 1], PORT).into(), std::time::Duration::from_millis(400)) else { return false };
     let _ = s.set_read_timeout(Some(std::time::Duration::from_secs(2)));
     let body = json!({"url": url.unwrap_or("")}).to_string();

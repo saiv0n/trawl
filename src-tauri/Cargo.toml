@@ -1,11 +1,12 @@
 [package]
 name = "trawl"
-version = "1.1.0"
+version = "1.2.0"
 edition = "2021"
 description = "Trawl Download Manager"
 
 [package.metadata.packager]
 product-name = "Trawl"
+authors = ["Trawl"]
 identifier = "app.trawl.downloader"
 publisher = "Trawl"
 description = "Trawl Download Manager"

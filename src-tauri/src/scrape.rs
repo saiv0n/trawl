@@ -263,6 +263,16 @@ pub fn parse(page_url: &str, html: &str) -> Page {
         let h = v.attr("href").unwrap_or("");
         let text: String = a.text().collect::<String>().split_whitespace().collect::<Vec<_>>().join(" ");
         let Some(u) = absolutize(&base, h) else { continue };
+        // barındırma sayfası; fuckingfast dosya adını #'tan sonra veriyor, o yüzden parçayı koru
+        if let Some(full) = base.join(h.trim()).ok().map(|x| x.to_string()).filter(|x| crate::hosters::is_page(x)) {
+            if c.seen.insert(full.clone()) {
+                let name = crate::hosters::name_of(&full);
+                let ext = ext_of(&name);
+                let kind = kind_of_ext(&ext);
+                c.items.push(Item { url: full, kind: if kind == "other" || kind.is_empty() { "unknown".into() } else { kind.into() }, name, ext, title: text, source: "a".into(), page: page_url.into(), ..Default::default() });
+            }
+            continue;
+        }
         let e = url_ext(&u);
         if is_file_ext(&e) || STREAM.contains(&e.as_str()) {
             c.push(h, "a", "", &text, "");

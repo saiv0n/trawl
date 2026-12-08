@@ -841,11 +841,32 @@ const KINDS: [(&str, &str, &str); 10] = [
     ("unknown", "Diğer", "file"),
 ];
 
+/// görseller dışındakiler; aynı dosyanın aynaları varsa tek kopya, tarayıcı istemeyen tercih edilir
+fn first_picks(items: &[Value]) -> HashSet<String> {
+    let mut by_key: Vec<(String, String)> = vec![];
+    // oyun ya da program sayfasında fragman videoları değil dosya parçaları istenir
+    let hosted = items.iter().any(|i| i["url"].as_str().is_some_and(crate::hosters::is_page));
+    for i in items.iter().filter(|i| !matches!(i["kind"].as_str(), Some("image") | Some("unknown"))) {
+        if hosted && !i["url"].as_str().is_some_and(crate::hosters::is_page) {
+            continue;
+        }
+        let url = i["url"].as_str().unwrap_or("").to_string();
+        let key = if crate::hosters::is_page(&url) { i["name"].as_str().unwrap_or("").to_lowercase() } else { url.clone() };
+        match by_key.iter_mut().find(|(k, _)| *k == key && !key.is_empty()) {
+            Some(slot) if !crate::hosters::resolvable(&slot.1) && crate::hosters::resolvable(&url) => slot.1 = url,
+            Some(_) => {}
+            None => by_key.push((key, url)),
+        }
+    }
+    // shortcut: 500'den fazlası seçili gelmiyor, elle seçilebilir
+    by_key.into_iter().take(500).map(|(_, u)| u).collect()
+}
+
 fn open_grab_with(c: &mut Ctl, page: Value, headers: BTreeMap<String, String>) {
     c.dlg.gen += 1;
     c.dlg.step_timer = None;
     c.dlg.gheaders = headers;
-    c.dlg.gpicked = page["items"].as_array().cloned().unwrap_or_default().iter().filter(|i| !matches!(i["kind"].as_str(), Some("image") | Some("unknown"))).take(50).filter_map(|i| i["url"].as_str().map(String::from)).collect();
+    c.dlg.gpicked = first_picks(page["items"].as_array().map(|a| a.as_slice()).unwrap_or(&[]));
     let icon = page["icon"].as_str().unwrap_or("").to_string();
     c.dlg.page = page;
     let g = c.w.global::<Grab>();
