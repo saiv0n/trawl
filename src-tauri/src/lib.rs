@@ -1,5 +1,6 @@
 mod app;
 mod bridge;
+mod fetch;
 mod hosters;
 mod http;
 mod manager;

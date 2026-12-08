@@ -1,7 +1,7 @@
 //! sayfadaki (istenirse aynı sitedeki alt sayfalardaki) indirilebilir her şeyi bulur
 
 use crate::util::*;
-use anyhow::{bail, Result};
+use anyhow::Result;
 use futures_util::{stream, StreamExt};
 use regex::Regex;
 use scraper::{Html, Selector};
@@ -361,28 +361,7 @@ fn walk_ld(v: &serde_json::Value, c: &mut Collector, title: &str) {
 }
 
 pub async fn fetch_page(url: &str, h: &BTreeMap<String, String>) -> Result<(String, String)> {
-    // tarayıcı kimliğiyle git, "Trawl/1.0" görünce bir sürü site boş sayfa ya da engel döndürüyor
-    let rb = crate::http::hdrs(client().get(url), h)
-        .timeout(Duration::from_secs(25))
-        .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
-        .header("Accept-Language", "tr-TR,tr;q=0.9,en;q=0.8");
-    let r = rb.send().await?;
-    let code = r.status().as_u16();
-    if code >= 400 {
-        // engel sayfasını html diye tarayıp "indirilecek bir şey yok" demeyelim
-        bail!("Site sayfayı açmamıza izin vermedi ({code}). Sayfayı tarayıcıda açıp eklentiyle indirmeyi deneyin");
-    }
-    let fin = r.url().to_string();
-    let ct = r.headers().get("content-type").and_then(|v| v.to_str().ok()).unwrap_or("").to_lowercase();
-    if !ct.is_empty() && !ct.contains("html") && !ct.contains("xml") && !ct.contains("text") {
-        anyhow::bail!("NOTHTML:{ct}");
-    }
-    // dev bir metin dosyası belleği doldurmasın. text() karakter kümesini çözdüğü için ondan vazgeçmedim
-    if r.content_length().unwrap_or(0) > 16 << 20 {
-        anyhow::bail!("NOTHTML:{ct}");
-    }
-    let body = r.text().await?;
-    Ok((fin, body))
+    crate::fetch::page(url, h).await
 }
 
 /// boyut/tür yoklaması, HEAD olmazsa 0-0 aralıklı GET
