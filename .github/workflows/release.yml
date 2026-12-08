@@ -31,7 +31,8 @@ jobs:
         with:
           workspaces: src-tauri
       - run: cargo install cargo-packager --locked
-      - run: cargo packager --release -f ${{ matrix.formats }}
+      # cargo-packager AppRun'ı 0764 bırakıyor, appimagetool reddediyor; izni düzeltip tekrar dene
+      - run: cargo packager --release -f ${{ matrix.formats }} || (chmod a+rx ~/.cache/.cargo-packager/AppImage/* && cargo packager --release -f appimage)
       - if: runner.os == 'Linux'
         run: cargo install cargo-generate-rpm --locked && cargo generate-rpm
       - uses: softprops/action-gh-release@v2
