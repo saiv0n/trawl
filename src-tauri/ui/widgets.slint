@@ -1,0 +1,350 @@
+import { Theme, Ico } from "theme.slint";
+export { Theme, Ico }
+
+export component Spinner inherits Rectangle {
+    in property <length> size: 14px;
+    in property <color> tint: Theme.text-3;
+    width: size;
+    height: size;
+    Ico {
+        n: "spin";
+        size: root.size;
+        colorize: root.tint;
+        transform-rotation: Theme.motion == 2 ? 0deg : mod(animation-tick(), 900ms) / 900ms * 360deg;
+    }
+}
+
+// düğmeler yalnızca renk değiştirir, zıplama yok
+export component Btn inherits Rectangle {
+    in property <string> text;
+    in property <string> icon;
+    in property <string> kind: "default"; // default, primary, ghost, danger, danger-fill
+    in property <bool> enabled: true;
+    in property <bool> small;
+    in property <bool> large;
+    in property <bool> busy;
+    in property <string> kbd;
+    in property <bool> left;
+    callback clicked;
+    property <bool> hot: ta.has-hover && enabled;
+    property <color> fg: !enabled ? Theme.text-disabled : kind == "primary" || kind == "danger-fill" ? Theme.on-accent : kind == "danger" ? Theme.error : Theme.text;
+    height: small ? 28px : large ? 36px : 32px;
+    min-width: hl.min-width;
+    border-radius: Theme.r1;
+    border-width: kind == "ghost" ? 0 : 1px;
+    border-color: !enabled ? Theme.border-subtle : kind == "primary" ? (hot ? Theme.accent-hover : Theme.accent) : kind == "danger-fill" ? Theme.error : hot ? Theme.border-strong : Theme.border;
+    background: !enabled ? (kind == "primary" ? Theme.surface-2 : kind == "ghost" ? transparent : Theme.surface)
+        : kind == "primary" ? (hot ? Theme.accent-hover : Theme.accent) : kind == "danger-fill" ? Theme.error
+        : ta.pressed ? Theme.pressed : hot ? Theme.hover : kind == "ghost" ? transparent : Theme.surface;
+    animate background, border-color { duration: Theme.fast; }
+    hl := HorizontalLayout {
+        padding-left: small ? 10px : 12px;
+        padding-right: small ? 10px : 12px;
+        spacing: 6px;
+        alignment: left ? stretch : center;
+        if busy: Spinner { size: 13px; tint: root.fg; cross-axis-self-alignment: center; }
+        if icon != "" && !busy: Ico { n: icon; size: 14px; colorize: root.fg; cross-axis-self-alignment: center; }
+        Text { text: root.text; color: root.fg; font-size: 13px; font-weight: 500; vertical-alignment: center; horizontal-stretch: left ? 1 : 0; }
+        if kbd != "": Text { text: kbd; color: kind == "primary" ? Theme.on-accent.with-alpha(0.75) : Theme.text-3; font-size: 11px; vertical-alignment: center; }
+    }
+    ta := TouchArea {
+        enabled: root.enabled && !root.busy;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component IconBtn inherits Rectangle {
+    in property <string> icon;
+    in property <length> size: 15px;
+    in property <bool> on;
+    in property <color> tint: Theme.text-2;
+    in property <bool> enabled: true;
+    in property <string> tip;
+    callback clicked;
+    width: 28px;
+    height: 28px;
+    border-radius: Theme.r1;
+    background: on ? Theme.accent-soft : ta.has-hover && enabled ? Theme.hover : transparent;
+    accessible-role: button;
+    accessible-label: tip;
+    Ico { n: icon; size: root.size; colorize: !enabled ? Theme.text-disabled : on ? Theme.accent : ta.has-hover ? Theme.text : root.tint; }
+    ta := TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+export component Switch inherits Rectangle {
+    in property <bool> on;
+    width: 30px;
+    height: 18px;
+    border-radius: 9px;
+    background: on ? Theme.accent : Theme.border-strong;
+    animate background { duration: Theme.fast; }
+    Rectangle {
+        width: 14px;
+        height: 14px;
+        border-radius: 7px;
+        y: 2px;
+        x: root.on ? 14px : 2px;
+        background: white;
+        animate x { duration: Theme.fast; easing: ease-out; }
+    }
+}
+
+// ayar satırı: başlık, açıklama, sağda anahtar
+export component SwitchRow inherits Rectangle {
+    in property <string> label;
+    in property <string> desc;
+    in property <bool> on;
+    callback toggled();
+    min-height: hl.min-height;
+    background: ta.has-hover ? Theme.hover : transparent;
+    hl := HorizontalLayout {
+        padding: 10px;
+        padding-left: 14px;
+        padding-right: 14px;
+        spacing: 16px;
+        VerticalLayout {
+            alignment: center;
+            spacing: 2px;
+            Text { text: root.label; color: Theme.text; font-weight: 500; wrap: word-wrap; }
+            if desc != "": Text { text: root.desc; color: Theme.text-3; font-size: 12px; wrap: word-wrap; }
+        }
+        Switch { on: root.on; cross-axis-self-alignment: center; }
+    }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.toggled(); } }
+    accessible-role: switch;
+    accessible-checked: on;
+    accessible-label: label;
+}
+
+// yan yana seçenekler
+export component Seg inherits Rectangle {
+    in property <[string]> items;
+    in property <int> current: -1;
+    in property <[bool]> marks;
+    in property <bool> multi;
+    in property <bool> enabled: true;
+    callback picked(int);
+    height: 28px;
+    min-width: hl.min-width;
+    border-radius: Theme.r2;
+    background: Theme.surface-2;
+    border-width: 1px;
+    border-color: Theme.border-subtle;
+    hl := HorizontalLayout {
+        padding: 2px;
+        spacing: 2px;
+        for it[i] in items: Rectangle {
+            property <bool> on: multi ? (marks[i]) : i == root.current;
+            min-width: t.preferred-width + 20px;
+            border-radius: Theme.r1;
+            background: on ? Theme.surface : a.has-hover ? Theme.hover : transparent;
+            drop-shadow-blur: on ? 2px : 0;
+            drop-shadow-color: on ? #0000001f : transparent;
+            t := Text { text: it; color: !root.enabled ? Theme.text-disabled : on ? Theme.text : Theme.text-2; font-size: 12.5px; font-weight: on ? 600 : 500; horizontal-alignment: center; vertical-alignment: center; }
+            a := TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { root.picked(i); } }
+        }
+    }
+}
+
+export component Field inherits Rectangle {
+    in-out property <string> text;
+    in property <string> placeholder;
+    in property <bool> mono;
+    in property <bool> password;
+    in property <length> font-size: mono ? 12px : 13px;
+    in property <bool> enabled: true;
+    out property <bool> has-focus: ti.has-focus;
+    callback accepted(string);
+    callback edited(string);
+    callback done(string); // odak kaybı ya da enter
+    public function focus-in() { ti.focus(); }
+    public function select-text() { ti.select-all(); }
+    height: 32px;
+    border-radius: Theme.r2;
+    background: Theme.surface;
+    border-width: 1px;
+    border-color: ti.has-focus ? Theme.accent : ta.has-hover ? Theme.border-strong : Theme.border;
+    clip: true;
+    ta := TouchArea { mouse-cursor: MouseCursor.text; clicked => { ti.focus(); } }
+    if root.text == "": Text {
+        x: 10px;
+        width: parent.width - 20px;
+        height: parent.height;
+        text: root.placeholder;
+        color: Theme.text-3;
+        font-size: 13px;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+    ti := TextInput {
+        x: 10px;
+        width: parent.width - 20px;
+        height: parent.height;
+        text <=> root.text;
+        enabled: root.enabled;
+        single-line: true;
+        vertical-alignment: center;
+        color: Theme.text;
+        font-size: root.font-size;
+        font-family: root.mono ? Theme.mono : "";
+        input-type: root.password ? InputType.password : InputType.text;
+        selection-background-color: Theme.accent-soft;
+        selection-foreground-color: Theme.text;
+        accepted => { root.accepted(self.text); root.done(self.text); }
+        edited => { root.edited(self.text); }
+        changed has-focus => { if !self.has-focus { root.done(self.text); } }
+    }
+}
+
+// dolgu, güncelleme aralığı boyunca doğrusal. etkinken tersine akan ince çizgiler
+export struct Seg3 { a: float, b: float, f: float }
+export component Progress inherits Rectangle {
+    in property <float> pct;
+    in property <int> state; // 0 duraklatıldı, 1 etkin, 2 hata, 3 belirsiz, 4 işleniyor, 5 bitti
+    in property <int> notches;
+    in property <[Seg3]> segs;
+    in property <color> gap: Theme.bg;
+    height: 4px;
+    border-radius: 2px;
+    background: Theme.track;
+    clip: true;
+    property <color> fill: state == 1 || state == 3 ? Theme.accent : state == 2 ? Theme.error : state == 5 ? Theme.ok : Theme.text-3;
+    property <bool> multi: segs.length > 1 && state != 3 && state != 4;
+    if state == 3 || state == 4: Rectangle {
+        width: parent.width * 0.32;
+        border-radius: 2px;
+        background: root.fill;
+        x: Theme.motion == 2 ? 0 : (mod(animation-tick(), 1200ms) / 1200ms * 4.2 - 1) * self.width;
+    }
+    if !multi && state != 3 && state != 4: Rectangle {
+        x: 0;
+        width: parent.width * clamp(root.pct, 0, 1);
+        background: root.fill;
+        animate width { duration: Theme.motion == 0 ? 250ms : 0ms; }
+    }
+    if multi: Rectangle {
+        for s in root.segs: Rectangle {
+            x: parent.width * s.a;
+            width: parent.width * (s.b - s.a);
+            clip: true;
+            Rectangle { x: 0; width: parent.width * s.f; background: root.fill; }
+            Rectangle { x: parent.width - 1px; width: 1px; background: root.gap; }
+        }
+    }
+    if state == 1 && Theme.motion == 0: Rectangle {
+        // çizgiler: soluk açık şeritler sola kayar
+        property <length> step: 11px;
+        property <length> off: mod(animation-tick(), 1200ms) / 1200ms * step;
+        for k in ceil(parent.width / 11px) + 2: Rectangle {
+            x: k * 11px - parent.off;
+            width: 3px;
+            background: Theme.surface.with-alpha(0.18);
+        }
+    }
+    if notches > 1 && !multi && state != 3 && state != 4: Rectangle {
+        for k in min(root.notches, 32) - 1: Rectangle {
+            x: parent.width * (k + 1) / min(root.notches, 32) - 1px;
+            width: 1px;
+            background: root.gap;
+        }
+    }
+}
+
+export component Check inherits Rectangle {
+    in property <bool> on;
+    width: 16px;
+    height: 16px;
+    border-radius: 4px;
+    border-width: on ? 0 : 1px;
+    border-color: Theme.border-strong;
+    background: on ? Theme.accent : Theme.surface;
+    if on: Ico { n: "check"; size: 11px; colorize: Theme.on-accent; }
+}
+
+export component Slider inherits Rectangle {
+    in property <int> min: 0;
+    in property <int> max: 10;
+    in property <int> step: 1;
+    in-out property <int> value;
+    callback moved(int);
+    callback released(int);
+    height: 20px;
+    property <float> f: max == min ? 0 : (value - min) / (max - min);
+    Rectangle { y: (parent.height - 4px) / 2; height: 4px; border-radius: 2px; background: Theme.track; }
+    Rectangle { x: 0; y: (parent.height - 4px) / 2; height: 4px; width: (parent.width - 14px) * root.f + 7px; border-radius: 2px; background: Theme.accent; }
+    Rectangle {
+        x: (parent.width - 14px) * root.f;
+        y: (parent.height - 14px) / 2;
+        width: 14px;
+        height: 14px;
+        border-radius: 7px;
+        background: Theme.surface;
+        border-width: 2px;
+        border-color: Theme.accent;
+    }
+    function at(px: length) -> int {
+        let v = root.min + round(clamp((px - 7px) / (root.width - 14px), 0, 1) * (root.max - root.min) / root.step) * root.step;
+        return v;
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.down || (e.kind == PointerEventKind.move && self.pressed) {
+                let v = root.at(self.mouse-x);
+                if v != root.value { root.value = v; root.moved(v); }
+            }
+            if e.kind == PointerEventKind.up { root.released(root.value); }
+        }
+        moved => {
+            let v = root.at(self.mouse-x);
+            if v != root.value { root.value = v; root.moved(v); }
+        }
+    }
+    accessible-role: slider;
+    accessible-value: value;
+}
+
+export component Link inherits Text {
+    callback clicked;
+    color: Theme.accent-text;
+    font-weight: 500;
+    font-size: 12.5px;
+    TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+export component Badge inherits Rectangle {
+    in property <string> text;
+    in property <bool> ok;
+    in property <bool> accent;
+    height: 20px;
+    width: t.preferred-width + 12px;
+    border-radius: 10px;
+    background: ok ? Theme.ok-soft : accent ? Theme.accent-soft : Theme.surface-2;
+    border-width: ok || accent ? 0 : 1px;
+    border-color: Theme.border-subtle;
+    t := Text { text: root.text; font-size: 11.5px; font-weight: 500; color: ok ? Theme.ok : accent ? Theme.accent-text : Theme.text-2; vertical-alignment: center; horizontal-alignment: center; }
+}
+
+// diyalog kutusu: perde + ortada yüzey
+export component Sheet inherits Rectangle {
+    in property <length> w: 600px;
+    in property <length> max-h: 9999px;
+    callback dismiss();
+    background: Theme.scrim;
+    TouchArea { clicked => { root.dismiss(); } }
+    box := Rectangle {
+        width: min(root.w, root.width - 48px);
+        height: min(min(root.max-h, root.height - 64px), inner.preferred-height);
+        border-radius: Theme.r3;
+        background: Theme.surface;
+        border-width: 1px;
+        border-color: Theme.border;
+        drop-shadow-blur: 32px;
+        drop-shadow-offset-y: 12px;
+        drop-shadow-color: #0000004d;
+        clip: true;
+        TouchArea {}
+        inner := VerticalLayout { @children }
+    }
+}

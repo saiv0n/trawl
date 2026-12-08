@@ -13,14 +13,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev librsvg2-dev libxdo-dev libsoup-3.0-dev libayatana-appindicator3-dev 7zip
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
-      - run: npx svelte-check --threshold error
-      - run: npm run build
+        run: sudo apt-get update && sudo apt-get install -y libfontconfig1-dev libxkbcommon-dev 7zip
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy

@@ -1,0 +1,104 @@
+import { Palette } from "std-widgets.slint";
+
+// tasarım belirteçleri, app.css'teki oklch değerlerinin srgb karşılığı
+export global Theme {
+    /// 0 sistem, 1 açık, 2 koyu
+    in-out property <int> mode;
+    out property <bool> dark: mode == 2 || (mode == 0 && Palette.color-scheme == ColorScheme.dark);
+    in-out property <string> accent-name: "cobalt";
+    /// 0 tam, 1 azaltılmış, 2 kapalı
+    in-out property <int> motion;
+    out property <color> bg-sunken: dark ? #0f0e0c : #f4f2ef;
+    out property <color> bg: dark ? #161513 : #fcfbfa;
+    out property <color> surface: dark ? #1f1d1b : #ffffff;
+    out property <color> surface-2: dark ? #252421 : #f8f6f5;
+    out property <color> hover: dark ? #211f1d : #f1efec;
+    out property <color> pressed: dark ? #292724 : #ebe8e4;
+    out property <color> border-subtle: dark ? #242220 : #e6e3e0;
+    out property <color> border: dark ? #33312e : #d6d3cf;
+    out property <color> border-strong: dark ? #4d4a46 : #b9b5b0;
+    out property <color> text: dark ? #eeecea : #1c1915;
+    out property <color> text-2: dark ? #cccac7 : #55524e;
+    out property <color> text-3: dark ? #adaaa7 : #716e6a;
+    out property <color> text-disabled: dark ? #7c7a78 : #9d9b98;
+    out property <color> on-accent: dark ? #fcfcfc : #fcfcfc;
+    out property <color> ok: dark ? #65c67d : #258343;
+    out property <color> ok-soft: dark ? #122d19 : #e4f8e7;
+    out property <color> warn: dark ? #f3b94c : #9d6300;
+    out property <color> error: dark ? #f66d67 : #c51e21;
+    out property <color> error-soft: dark ? #421c19 : #ffeeea;
+    out property <color> track: dark ? #302d2b : #e5e2df;
+    out property <color> scrim: dark ? #03020199 : #19151166;
+    out property <color> accent: accent-name == "signal" ? (dark ? #c84300 : #d03800) : accent-name == "moss" ? (dark ? #3a732c : #357426) : (dark ? #2a71d6 : #0b66d6);
+    out property <color> accent-hover: accent-name == "signal" ? (dark ? #db551d : #ca3200) : accent-name == "moss" ? (dark ? #48823b : #2c6b1c) : (dark ? #377ee3 : #0056c5);
+    out property <color> accent-text: accent-name == "signal" ? (dark ? #fe9b61 : #bd2b00) : accent-name == "moss" ? (dark ? #90d281 : #346d26) : (dark ? #87b9ff : #005ccc);
+    out property <color> accent-soft: accent-name == "signal" ? (dark ? #462312 : #ffeae1) : accent-name == "moss" ? (dark ? #1d3119 : #e6f6e3) : (dark ? #192c46 : #e2f0ff);
+    out property <color> selected: accent-name == "signal" ? (dark ? #402315 : #ffeae3) : accent-name == "moss" ? (dark ? #1e301a : #e7f4e4) : (dark ? #1a2a43 : #e2efff);
+    out property <color> focus: accent-name == "signal" ? (dark ? #ff8c53 : #e34b00) : accent-name == "moss" ? (dark ? #82ca72 : #488e38) : (dark ? #6faeff : #217bf4);
+    out property <length> r1: 4px;
+    out property <length> r2: 6px;
+    out property <length> r3: 8px;
+    out property <string> mono: "JetBrains Mono";
+    out property <duration> fast: motion == 0 ? 120ms : 0ms;
+    out property <duration> mid: motion == 0 ? 200ms : 0ms;
+}
+
+// phosphor ikonları (MIT); ad metinden resme
+export component Ico inherits Image {
+    in property <string> n;
+    in property <bool> filled;
+    in property <length> size: 16px;
+    width: size;
+    height: size;
+    image-fit: contain;
+    colorize: Theme.text-2;
+    source: filled && n == "ok" ? @image-url("icons/ok-fill.svg") : filled && n == "warn" ? @image-url("icons/warn-fill.svg") :
+        filled && n == "list" ? @image-url("icons/list-fill.svg") : filled && n == "down" ? @image-url("icons/down-fill.svg") :
+        filled && n == "clock" ? @image-url("icons/clock-fill.svg") : filled && n == "video" ? @image-url("icons/video-fill.svg") :
+        filled && n == "music" ? @image-url("icons/music-fill.svg") : filled && n == "doc" ? @image-url("icons/doc-fill.svg") :
+        filled && n == "app" ? @image-url("icons/app-fill.svg") : filled && n == "archive" ? @image-url("icons/archive-fill.svg") :
+        filled && n == "image" ? @image-url("icons/image-fill.svg") : filled && n == "file" ? @image-url("icons/file-fill.svg") :
+        n == "app" ? @image-url("icons/app.svg") :
+        n == "archive" ? @image-url("icons/archive.svg") :
+        n == "bolt" ? @image-url("icons/bolt.svg") :
+        n == "box" ? @image-url("icons/box.svg") :
+        n == "caret" ? @image-url("icons/caret.svg") :
+        n == "check" ? @image-url("icons/check.svg") :
+        n == "clock" ? @image-url("icons/clock.svg") :
+        n == "copy" ? @image-url("icons/copy.svg") :
+        n == "disk" ? @image-url("icons/disk.svg") :
+        n == "doc" ? @image-url("icons/doc.svg") :
+        n == "down" ? @image-url("icons/down.svg") :
+        n == "embed" ? @image-url("icons/embed.svg") :
+        n == "external" ? @image-url("icons/external.svg") :
+        n == "file" ? @image-url("icons/file.svg") :
+        n == "folder" ? @image-url("icons/folder.svg") :
+        n == "gear" ? @image-url("icons/gear.svg") :
+        n == "globe" ? @image-url("icons/globe.svg") :
+        n == "image" ? @image-url("icons/image.svg") :
+        n == "info" ? @image-url("icons/info.svg") :
+        n == "link" ? @image-url("icons/link.svg") :
+        n == "list" ? @image-url("icons/list.svg") :
+        n == "more" ? @image-url("icons/more.svg") :
+        n == "music" ? @image-url("icons/music.svg") :
+        n == "offline" ? @image-url("icons/offline.svg") :
+        n == "ok" ? @image-url("icons/ok.svg") :
+        n == "panel" ? @image-url("icons/panel.svg") :
+        n == "paste" ? @image-url("icons/paste.svg") :
+        n == "pause" ? @image-url("icons/pause.svg") :
+        n == "play" ? @image-url("icons/play.svg") :
+        n == "plus" ? @image-url("icons/plus.svg") :
+        n == "power" ? @image-url("icons/power.svg") :
+        n == "puzzle" ? @image-url("icons/puzzle.svg") :
+        n == "radar" ? @image-url("icons/radar.svg") :
+        n == "retry" ? @image-url("icons/retry.svg") :
+        n == "search" ? @image-url("icons/search.svg") :
+        n == "spin" ? @image-url("icons/spin.svg") :
+        n == "stream" ? @image-url("icons/stream.svg") :
+        n == "top" ? @image-url("icons/top.svg") :
+        n == "trash" ? @image-url("icons/trash.svg") :
+        n == "video" ? @image-url("icons/video.svg") :
+        n == "warn" ? @image-url("icons/warn.svg") :
+        n == "x" ? @image-url("icons/x.svg") :
+        @image-url("icons/file.svg");
+}

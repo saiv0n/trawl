@@ -127,7 +127,8 @@
     if (t - lastMove < 100) return;
     lastMove = t;
     if (!alive()) return close(true);
-    if (open || hiddenHere()) return;
+    // youtube izleme sayfasında oynatıcı altındaki düğme var, ikincisi gereksiz
+    if (open || hiddenHere() || document.getElementById("trawl-yt-btn")) return close(true);
     if (document.fullscreenElement) return close(true);
     if (root && e.composedPath().includes(root)) return;
     const v = videoAt(e.clientX, e.clientY);

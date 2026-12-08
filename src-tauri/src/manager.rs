@@ -9,7 +9,7 @@ use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU32, AtomicU64, Ordering};
 use std::sync::Arc;
 use chrono::Datelike;
 use std::time::{Duration, Instant};
-use tauri::{AppHandle, Emitter, Manager as _};
+use crate::app::{App, Ev};
 use tokio_util::sync::CancellationToken;
 
 pub const STOPPED: &str = "__durduruldu__";
@@ -92,7 +92,7 @@ pub struct Manager {
     pub tasks: Mutex<Vec<Arc<Task>>>,
     pub settings: Mutex<Settings>,
     pub limiter: Arc<Limiter>,
-    pub app: AppHandle,
+    pub app: App,
     history: Mutex<VecDeque<f64>>,
     total: Mutex<f64>,
     eta_total: Mutex<f64>,
@@ -162,7 +162,7 @@ fn load_state() -> StateFile {
 }
 
 impl Manager {
-    pub fn new(app: AppHandle) -> Arc<Self> {
+    pub fn new(app: App) -> Arc<Self> {
         let sf = load_state();
         let auto = sf.settings.auto_resume;
         let tasks = sf
@@ -205,7 +205,7 @@ impl Manager {
         set_logins(&m.settings.lock().logins);
         *media::COOKIES_FROM.write() = m.settings.lock().cookies_from.clone();
         let mm = m.clone();
-        tauri::async_runtime::spawn(async move { mm.run_loop().await });
+        crate::app::spawn(async move { mm.run_loop().await });
         m
     }
 
@@ -257,7 +257,7 @@ impl Manager {
             self.pending.lock().push(v);
             return;
         }
-        let _ = self.app.emit("notice", v);
+        self.app.send(Ev::Notice(v));
     }
 
     pub fn ui_ready(&self) {
@@ -267,7 +267,7 @@ impl Manager {
             std::mem::take(&mut *p)
         };
         for v in list {
-            let _ = self.app.emit("notice", v);
+            self.app.send(Ev::Notice(v));
         }
     }
 
@@ -387,7 +387,7 @@ impl Manager {
                 self.schedule_tick(&minute);
                 self.limiter.rate.store(rate_now(&self.settings.lock()) * 1024, Ordering::Relaxed);
             }
-            let _ = self.app.emit("tick", self.tick_snapshot(ticks.is_multiple_of(8)));
+            self.app.send(Ev::Tick(self.tick_snapshot(ticks.is_multiple_of(8))));
             // sync_data yavaş diskte uzun sürebilir, tik beklemesin
             if last_save.elapsed() > Duration::from_secs(3) && saving.as_ref().is_none_or(|h| h.is_finished()) {
                 last_save = Instant::now();
@@ -438,7 +438,6 @@ impl Manager {
 
     /// Görev çubuğu düğmesinde toplam ilerleme (yalnızca değişince).
     fn taskbar(&self, active: u32, done: u64, size: u64) {
-        use tauri::window::{ProgressBarState, ProgressBarStatus};
         let pct = (done * 100).checked_div(size).unwrap_or(0);
         let key = (active, if active > 0 && size == 0 { 1000 } else { pct });
         {
@@ -448,15 +447,7 @@ impl Manager {
             }
             *last = key;
         }
-        let Some(w) = self.app.get_webview_window("main") else { return };
-        let state = if active == 0 {
-            ProgressBarState { status: Some(ProgressBarStatus::None), progress: None }
-        } else if size == 0 {
-            ProgressBarState { status: Some(ProgressBarStatus::Indeterminate), progress: None }
-        } else {
-            ProgressBarState { status: Some(ProgressBarStatus::Normal), progress: Some(pct) }
-        };
-        let _ = w.set_progress_bar(state);
+        self.app.send(Ev::Taskbar(active, pct, size == 0));
     }
 
     fn all_done(&self) {
@@ -470,7 +461,7 @@ impl Manager {
             g.after_all = "none".into();
             g.clone()
         };
-        let _ = self.app.emit("settings-changed", &s);
+        self.app.send(Ev::Settings(s));
         self.notice(serde_json::json!({"type": "after_all", "action": act}));
         match act.as_str() {
             "shutdown" => {
@@ -484,7 +475,7 @@ impl Manager {
             "hibernate" => suspend(true),
             "quit" => {
                 self.save();
-                self.app.exit(0);
+                self.app.send(Ev::Exit);
             }
             _ => {}
         }
@@ -501,7 +492,7 @@ impl Manager {
         }
         t.last.store(t.get_done(), Ordering::Relaxed);
         let m = self.clone();
-        tauri::async_runtime::spawn(async move {
+        crate::app::spawn(async move {
             let kind = t.d.lock().kind;
             let r = match kind {
                 Kind::Http => http::run(t.clone(), m.clone()).await,
@@ -598,16 +589,10 @@ impl Manager {
         if !self.settings.lock().notify {
             return;
         }
-        let visible = self
-            .app
-            .get_webview_window("main")
-            .map(|w| w.is_visible().unwrap_or(false) && w.is_focused().unwrap_or(false))
-            .unwrap_or(false);
-        if visible {
+        if self.app.focused() {
             return;
         }
-        use tauri_plugin_notification::NotificationExt;
-        let _ = self.app.notification().builder().title(title).body(body).show();
+        crate::app::notify(title, body);
     }
 
     /// kullanıcının kuralı tutarsa onun klasörü, yoksa türün klasörü
@@ -839,11 +824,6 @@ impl Manager {
         for i in ids {
             self.resume(&i);
         }
-    }
-
-    pub fn clear_done(&self) {
-        self.tasks.lock().retain(|t| t.status() != Status::Done);
-        self.save();
     }
 
     pub fn set_settings(&self, s: Settings) {

@@ -1,0 +1,491 @@
+import { ScrollView } from "std-widgets.slint";
+import { Theme, Ico, Btn, IconBtn, Spinner, Field, Check, Badge, Sheet, Link, Seg, Switch, SwitchRow, Slider } from "widgets.slint";
+
+export struct Quality { height: int, label: string, sub: string, size: string }
+export struct Entry { title: string, dur: string, on: bool }
+export struct Chip { label: string, on: bool }
+
+export global Add {
+    in-out property <string> phase: "input"; // input, loading, media, playlist, http, batch, error
+    in-out property <string> input;
+    in-out property <string> host;
+    in-out property <int> step;
+    in-out property <string> err;
+    in-out property <bool> tools-err;
+    in-out property <bool> installing;
+    // medya
+    in-out property <string> title;
+    in-out property <image> thumb;
+    in-out property <bool> has-thumb;
+    in-out property <string> meta;
+    in-out property <string> page-more;
+    in-out property <bool> has-video;
+    in-out property <string> mode: "video";
+    in-out property <int> height;
+    in-out property <[Quality]> qualities;
+    in-out property <string> more-link;
+    in-out property <string> hi-hint;
+    in-out property <string> container: "mp4";
+    in-out property <bool> chapters: true;
+    in-out property <bool> sponsor;
+    in-out property <[Chip]> subs;
+    in-out property <bool> adv;
+    in-out property <string> codec: "mp3";
+    in-out property <int> bitrate: 320;
+    in-out property <[Entry]> entries;
+    in-out property <int> picked;
+    in-out property <string> dup;
+    in-out property <bool> dup-done;
+    in-out property <string> folder;
+    in-out property <string> estimate;
+    // dosya
+    in-out property <string> name;
+    in-out property <string> cat-icon: "file";
+    in-out property <[string]> facts; // boyut, tür, devam, kaynak
+    in-out property <bool> resumable;
+    in-out property <int> conns: 8;
+    // toplu
+    in-out property <string> batch-count;
+    in-out property <[string]> batch-lines;
+
+    callback analyze(string);
+    callback install();
+    callback pick-folder();
+    callback go(bool);
+    callback toggle-more();
+    callback set-mode(string);
+    callback toggle-sub(int);
+    callback toggle-entry(int);
+    callback toggle-all();
+    callback open-grabber();
+    callback open-existing();
+    callback close();
+    callback changed();
+}
+
+component Hint inherits HorizontalLayout {
+    in property <string> icon;
+    in property <string> text;
+    spacing: 8px;
+    Ico { n: root.icon; size: 14px; colorize: Theme.text-3; cross-axis-self-alignment: center; }
+    Text { text: root.text; color: Theme.text-2; font-size: 12.5px; wrap: word-wrap; horizontal-stretch: 1; }
+}
+
+component LoadStep inherits HorizontalLayout {
+    in property <int> i;
+    in property <string> text;
+    spacing: 10px;
+    if Add.step > root.i: Ico { n: "check"; size: 14px; colorize: Theme.ok; cross-axis-self-alignment: center; }
+    if Add.step == root.i: Spinner { cross-axis-self-alignment: center; }
+    if Add.step < root.i: Rectangle { width: 14px; height: 14px; border-radius: 7px; border-width: 1.5px; border-color: Theme.border; cross-axis-self-alignment: center; }
+    Text { text: root.text; color: Add.step == root.i ? Theme.text : Add.step > root.i ? Theme.text-2 : Theme.text-3; }
+}
+
+component Note inherits Rectangle {
+    in property <string> text;
+    in property <bool> done;
+    border-radius: Theme.r2;
+    background: Theme.accent-soft;
+    HorizontalLayout {
+        padding: 8px;
+        padding-left: 12px;
+        spacing: 8px;
+        Ico { n: "info"; size: 15px; colorize: Theme.accent-text; cross-axis-self-alignment: center; }
+        Text { text: root.text; color: Theme.text; font-size: 12.5px; vertical-alignment: center; wrap: word-wrap; horizontal-stretch: 1; }
+        if root.done: Btn { small: true; text: @tr("Var olanı aç"); clicked => { Add.open-existing(); } }
+    }
+}
+
+component ToggleLine inherits Rectangle {
+    in property <string> text;
+    in property <bool> on;
+    callback toggled();
+    height: 28px;
+    HorizontalLayout {
+        spacing: 10px;
+        alignment: start;
+        Switch { on: root.on; cross-axis-self-alignment: center; }
+        Text { text: root.text; color: Theme.text; vertical-alignment: center; }
+    }
+    TouchArea { mouse-cursor: pointer; clicked => { root.toggled(); } }
+}
+
+component Fact inherits HorizontalLayout {
+    in property <string> k;
+    in property <string> v;
+    in property <bool> ok;
+    in property <bool> mono;
+    spacing: 12px;
+    Text { width: 72px; text: root.k; color: Theme.text-3; font-size: 12.5px; }
+    Text { text: root.v; color: root.ok ? Theme.ok : Theme.text; font-size: root.mono ? 12px : 12.5px; font-family: root.mono ? Theme.mono : ""; overflow: elide; horizontal-stretch: 1; }
+}
+
+// altyazı dilleri, satır satır sarılır
+component Flow inherits Rectangle {
+    property <int> per: max(1, floor(self.width / 52px));
+    height: ceil(Add.subs.length / per) * 26px;
+    for c[i] in Add.subs: Rectangle {
+        x: mod(i, root.per) * 52px;
+        y: floor(i / root.per) * 26px;
+        width: 48px;
+        height: 22px;
+        border-radius: 11px;
+        background: c.on ? Theme.accent-soft : Theme.surface-2;
+        border-width: c.on ? 0 : 1px;
+        border-color: Theme.border-subtle;
+        Text { text: c.label; color: c.on ? Theme.accent-text : Theme.text-2; font-size: 11.5px; font-weight: 500; }
+        TouchArea { mouse-cursor: pointer; clicked => { Add.toggle-sub(i); } }
+    }
+}
+
+component Row inherits Rectangle {
+    in property <string> head;
+    in property <string> sub;
+    in property <string> tail;
+    in property <bool> on;
+    callback clicked;
+    height: 36px;
+    background: on ? Theme.selected : ta.has-hover ? Theme.hover : transparent;
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: 10px;
+        Rectangle {
+            width: 14px;
+            height: 14px;
+            cross-axis-self-alignment: center;
+            border-radius: 7px;
+            border-width: root.on ? 4px : 1px;
+            border-color: root.on ? Theme.accent : Theme.border-strong;
+            background: Theme.surface;
+        }
+        Text { width: 72px; text: root.head; color: Theme.text; font-weight: 600; vertical-alignment: center; }
+        Text { text: root.sub; color: Theme.text-3; font-size: 12.5px; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+        Text { text: root.tail; color: Theme.text-2; font-size: 12.5px; vertical-alignment: center; }
+    }
+    Rectangle { y: parent.height - 1px; height: 1px; background: Theme.border-subtle; }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+component Footer inherits Rectangle {
+    in property <string> folder;
+    in property <string> est;
+    in property <bool> can-go: true;
+    in property <string> go-text;
+    background: Theme.bg;
+    height: 57px;
+    Rectangle { y: 0; height: 1px; background: Theme.border-subtle; }
+    HorizontalLayout {
+        padding: 12px;
+        padding-right: 16px;
+        spacing: 8px;
+        Rectangle {
+            horizontal-stretch: 1;
+            border-radius: Theme.r1;
+            background: fa.has-hover ? Theme.hover : transparent;
+            HorizontalLayout {
+                padding-left: 8px;
+                padding-right: 8px;
+                spacing: 8px;
+                Ico { n: "folder"; size: 14px; cross-axis-self-alignment: center; }
+                Text { text: root.folder; color: Theme.text-2; font-family: Theme.mono; font-size: 12px; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+            }
+            fa := TouchArea { mouse-cursor: pointer; clicked => { Add.pick-folder(); } }
+        }
+        if root.est != "": Text { text: root.est; color: Theme.text-2; vertical-alignment: center; }
+        Btn { large: true; text: @tr("Sıraya ekle"); clicked => { Add.go(false); } }
+        Btn { large: true; text: root.go-text; icon: "down"; kind: "primary"; enabled: root.can-go; clicked => { Add.go(true); } }
+    }
+}
+
+export component AddDialog inherits Sheet {
+    w: 600px;
+    dismiss => { Add.close(); }
+    FocusScope {
+        init => { self.focus(); }
+        key-pressed(e) => {
+            if e.text == Key.Escape { Add.close(); return accept; }
+            if e.text == Key.Return && (Add.phase == "media" || Add.phase == "http" || Add.phase == "batch" || (Add.phase == "playlist" && Add.picked > 0)) { Add.go(true); return accept; }
+            return reject;
+        }
+        VerticalLayout {
+            // başlık
+            HorizontalLayout {
+                padding: 16px;
+                padding-left: 20px;
+                padding-bottom: 12px;
+                spacing: 12px;
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    Text {
+                        text: Add.phase == "input" ? @tr("Bağlantı ekle") : Add.phase == "loading" ? @tr("Çözümleniyor") : Add.phase == "media" ? @tr("İndirme seçenekleri")
+                            : Add.phase == "playlist" ? @tr("Oynatma listesi") : Add.phase == "http" ? @tr("Dosya") : Add.phase == "batch" ? @tr("Toplu ekle") : @tr("Çözümlenemedi");
+                        color: Theme.text;
+                        font-size: 16px;
+                        font-weight: 600;
+                    }
+                    if Add.phase != "input": Text { text: Add.host; color: Theme.text-3; font-size: 12px; font-family: Theme.mono; overflow: elide; }
+                }
+                IconBtn { icon: "x"; tip: @tr("Kapat"); clicked => { Add.close(); } }
+            }
+            Rectangle { height: 1px; background: Theme.border-subtle; }
+
+            if Add.phase == "input" || Add.phase == "error": VerticalLayout {
+                padding: 16px;
+                padding-left: 20px;
+                padding-right: 20px;
+                spacing: 16px;
+                inf := Field { height: 40px; mono: true; placeholder: "https://"; text <=> Add.input; accepted(v) => { Add.analyze(v); } init => { self.focus-in(); } }
+                if Add.phase == "error": Rectangle {
+                    border-radius: Theme.r2;
+                    background: Theme.error-soft;
+                    HorizontalLayout {
+                        padding: 10px;
+                        padding-left: 12px;
+                        spacing: 10px;
+                        Ico { n: "warn"; filled: true; colorize: Theme.error; }
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            spacing: 2px;
+                            Text { text: Add.tools-err ? @tr("Video siteleri için bileşenler eksik") : @tr("Bu bağlantı çözümlenemedi"); color: Theme.text; font-weight: 600; wrap: word-wrap; }
+                            Text { text: Add.tools-err ? @tr("yt-dlp, ffmpeg ve deno gerekiyor (yaklaşık 150 MB). Uygulama klasörüne kurulur, sistemine dokunmaz.") : Add.err; color: Theme.text-2; font-size: 12.5px; wrap: word-wrap; }
+                        }
+                        if Add.tools-err: Btn { small: true; cross-axis-self-alignment: center; text: Add.installing ? @tr("Kuruluyor") : @tr("Şimdi kur"); busy: Add.installing; clicked => { Add.install(); } }
+                    }
+                }
+                VerticalLayout {
+                    spacing: 6px;
+                    Hint { icon: "video"; text: @tr("Video siteleri: YouTube, Vimeo, X, Twitch ve 1800'den fazlası"); }
+                    Hint { icon: "list"; text: @tr("Oynatma listeleri: videoları tek tek seçersiniz"); }
+                    Hint { icon: "radar"; text: @tr("Sıradan bir sayfa: içindeki dosyaların hepsini bulur"); }
+                    Hint { icon: "down"; text: @tr("Toplu:") + " " + @tr("resim[001-120].jpg") + " " + @tr("gibi aralık ya da art arda birden çok adres"); }
+                }
+                HorizontalLayout {
+                    alignment: end;
+                    Btn { large: true; text: @tr("Çözümle"); kind: "primary"; enabled: Add.input != ""; clicked => { Add.analyze(Add.input); } }
+                }
+            }
+
+            if Add.phase == "loading": VerticalLayout {
+                padding: 20px;
+                min-height: 180px;
+                alignment: center;
+                spacing: 10px;
+                LoadStep { i: 0; text: @tr("Bağlantı açılıyor"); }
+                LoadStep { i: 1; text: @tr("Biçimler okunuyor"); }
+                LoadStep { i: 2; text: @tr("Sayfa taranıyor"); }
+                LoadStep { i: 3; text: @tr("Boyutlar yoklanıyor"); }
+            }
+
+            if Add.phase == "media" || Add.phase == "playlist": ScrollView {
+                max-height: 520px;
+                min-height: 300px;
+                VerticalLayout {
+                    padding: 16px;
+                    padding-left: 20px;
+                    padding-right: 20px;
+                    spacing: 16px;
+                    HorizontalLayout {
+                        spacing: 14px;
+                        if Add.has-thumb: Rectangle {
+                            width: 168px;
+                            height: 94.5px;
+                            border-radius: Theme.r2;
+                            background: Theme.surface-2;
+                            clip: true;
+                            Image { source: Add.thumb; width: parent.width; height: parent.height; image-fit: cover; }
+                        }
+                        VerticalLayout {
+                            spacing: 6px;
+                            horizontal-stretch: 1;
+                            Text { text: Add.title; color: Theme.text; font-size: 15px; font-weight: 600; wrap: word-wrap; max-height: 44px; overflow: elide; }
+                            Text { text: Add.meta; color: Theme.text-2; font-size: 12.5px; wrap: word-wrap; }
+                            if Add.page-more != "" && Add.phase == "media": Link { text: Add.page-more; clicked => { Add.open-grabber(); } }
+                        }
+                    }
+                    if Add.dup != "": Note { text: Add.dup; done: Add.dup-done; }
+                    HorizontalLayout {
+                        alignment: start;
+                        Seg {
+                            items: [@tr("Video"), @tr("Yalnızca ses")];
+                            current: Add.mode == "video" ? 0 : 1;
+                            picked(i) => { if i == 0 && (Add.phase == "playlist" || Add.has-video) { Add.set-mode("video"); } if i == 1 { Add.set-mode("audio"); } }
+                        }
+                    }
+                    if Add.mode == "video": VerticalLayout {
+                        spacing: 8px;
+                        Text { text: @tr("Kalite"); color: Theme.text-2; font-size: 12px; font-weight: 500; }
+                        Rectangle {
+                            border-radius: Theme.r2;
+                            border-width: 1px;
+                            border-color: Theme.border;
+                            clip: true;
+                            VerticalLayout {
+                                for q in Add.qualities: Row {
+                                    head: q.label;
+                                    sub: q.sub;
+                                    tail: q.size;
+                                    on: q.height == Add.height;
+                                    clicked => { Add.height = q.height; Add.changed(); }
+                                }
+                            }
+                        }
+                        if Add.more-link != "": Link { text: Add.more-link; clicked => { Add.toggle-more(); } }
+                        if Add.hi-hint != "": Text { text: Add.hi-hint; color: Theme.text-3; font-size: 12px; wrap: word-wrap; }
+                        Rectangle { height: 1px; background: Theme.border-subtle; }
+                        Rectangle {
+                            height: 24px;
+                            HorizontalLayout {
+                                spacing: 6px;
+                                Ico { n: "caret"; size: 12px; cross-axis-self-alignment: center; transform-rotation: Add.adv ? 0deg : -90deg; }
+                                Text { text: @tr("Ayrıntılı seçenekler"); color: Theme.text-2; font-weight: 500; vertical-alignment: center; }
+                            }
+                            TouchArea { mouse-cursor: pointer; clicked => { Add.adv = !Add.adv; } }
+                        }
+                        if Add.adv: VerticalLayout {
+                            spacing: 10px;
+                            HorizontalLayout {
+                                Text { text: @tr("Kapsayıcı"); color: Theme.text-2; font-size: 12px; font-weight: 500; vertical-alignment: center; horizontal-stretch: 1; }
+                                Seg { items: ["MP4", "MKV", "WebM"]; current: Add.container == "mp4" ? 0 : Add.container == "mkv" ? 1 : 2; picked(i) => { Add.container = i == 0 ? "mp4" : i == 1 ? "mkv" : "webm"; Add.changed(); } }
+                            }
+                            ToggleLine { text: @tr("Bölümleri göm"); on: Add.chapters; toggled => { Add.chapters = !Add.chapters; } }
+                            ToggleLine { text: @tr("Sponsor ve tanıtım kısımlarını kes"); on: Add.sponsor; toggled => { Add.sponsor = !Add.sponsor; } }
+                            if Add.subs.length > 0: VerticalLayout {
+                                spacing: 6px;
+                                Text { text: @tr("Altyazı göm"); color: Theme.text-2; font-size: 12px; font-weight: 500; }
+                                Flow { }
+                            }
+                        }
+                    }
+                    if Add.mode == "audio": VerticalLayout {
+                        spacing: 8px;
+                        Text { text: @tr("Biçim"); color: Theme.text-2; font-size: 12px; font-weight: 500; }
+                        Rectangle {
+                            border-radius: Theme.r2;
+                            border-width: 1px;
+                            border-color: Theme.border;
+                            clip: true;
+                            VerticalLayout {
+                                Row { head: "MP3"; sub: @tr("Her yerde çalar"); on: Add.codec == "mp3"; clicked => { Add.codec = "mp3"; Add.changed(); } }
+                                Row { head: "M4A"; sub: @tr("AAC, Apple"); on: Add.codec == "m4a"; clicked => { Add.codec = "m4a"; Add.changed(); } }
+                                Row { head: "OPUS"; sub: @tr("En küçük dosya"); on: Add.codec == "opus"; clicked => { Add.codec = "opus"; Add.changed(); } }
+                                Row { head: "FLAC"; sub: @tr("Kayıpsız"); on: Add.codec == "flac"; clicked => { Add.codec = "flac"; Add.changed(); } }
+                            }
+                        }
+                        if Add.codec != "flac": VerticalLayout {
+                            spacing: 8px;
+                            Text { text: @tr("Bit hızı"); color: Theme.text-2; font-size: 12px; font-weight: 500; }
+                            HorizontalLayout {
+                                alignment: start;
+                                Seg { items: ["320 kbps", "256 kbps", "192 kbps", "128 kbps"]; current: Add.bitrate == 320 ? 0 : Add.bitrate == 256 ? 1 : Add.bitrate == 192 ? 2 : 3; picked(i) => { Add.bitrate = i == 0 ? 320 : i == 1 ? 256 : i == 2 ? 192 : 128; Add.changed(); } }
+                            }
+                        }
+                        ToggleLine { text: @tr("Sponsor ve tanıtım kısımlarını kes"); on: Add.sponsor; toggled => { Add.sponsor = !Add.sponsor; } }
+                    }
+                    if Add.phase == "playlist": VerticalLayout {
+                        spacing: 8px;
+                        HorizontalLayout {
+                            Text { text: @tr("Videolar · {0}/{1} seçili", Add.picked, Add.entries.length); color: Theme.text-2; font-size: 12px; font-weight: 500; horizontal-stretch: 1; }
+                            Link { text: Add.picked == Add.entries.length ? @tr("Seçimi kaldır") : @tr("Tümünü seç"); clicked => { Add.toggle-all(); } }
+                        }
+                        Rectangle {
+                            border-radius: Theme.r2;
+                            border-width: 1px;
+                            border-color: Theme.border;
+                            clip: true;
+                            VerticalLayout {
+                                for e[i] in Add.entries: Rectangle {
+                                    height: 32px;
+                                    background: ea.has-hover ? Theme.hover : transparent;
+                                    HorizontalLayout {
+                                        padding-left: 10px;
+                                        padding-right: 10px;
+                                        spacing: 10px;
+                                        Check { on: e.on; cross-axis-self-alignment: center; }
+                                        Text { width: 24px; text: i + 1; color: Theme.text-3; font-size: 12px; horizontal-alignment: right; vertical-alignment: center; }
+                                        Text { text: e.title; color: e.on ? Theme.text : Theme.text-3; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+                                        Text { text: e.dur; color: Theme.text-3; vertical-alignment: center; }
+                                    }
+                                    Rectangle { y: parent.height - 1px; height: 1px; background: Theme.border-subtle; }
+                                    ea := TouchArea { mouse-cursor: pointer; clicked => { Add.toggle-entry(i); } }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if Add.phase == "media" || Add.phase == "playlist": Footer {
+                folder: Add.folder;
+                est: Add.phase == "media" ? Add.estimate : "";
+                can-go: Add.phase != "playlist" || Add.picked > 0;
+                go-text: Add.phase == "playlist" ? @tr("{0} videoyu indir", Add.picked) : @tr("İndir");
+            }
+
+            if Add.phase == "http": VerticalLayout {
+                padding: 16px;
+                padding-left: 20px;
+                padding-right: 20px;
+                spacing: 16px;
+                if Add.dup != "": Note { text: Add.dup; done: Add.dup-done; }
+                HorizontalLayout {
+                    spacing: 12px;
+                    Rectangle {
+                        width: 40px;
+                        height: 40px;
+                        cross-axis-self-alignment: end;
+                        border-radius: Theme.r2;
+                        background: Theme.surface-2;
+                        border-width: 1px;
+                        border-color: Theme.border-subtle;
+                        Ico { n: Add.cat-icon; size: 22px; }
+                    }
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        spacing: 4px;
+                        Text { text: @tr("Dosya adı"); color: Theme.text-2; font-size: 12px; font-weight: 500; }
+                        Field { text <=> Add.name; }
+                    }
+                }
+                VerticalLayout {
+                    spacing: 6px;
+                    Fact { k: @tr("Boyut"); v: Add.facts[0]; }
+                    Fact { k: @tr("Tür"); v: Add.facts[1]; }
+                    Fact { k: @tr("Devam"); v: Add.facts[2]; ok: Add.resumable; }
+                    Fact { k: @tr("Kaynak"); v: Add.facts[3]; mono: true; }
+                }
+                if Add.resumable: VerticalLayout {
+                    spacing: 8px;
+                    HorizontalLayout {
+                        Text { text: @tr("Bağlantı sayısı"); color: Theme.text-2; font-size: 12px; font-weight: 500; horizontal-stretch: 1; }
+                        Text { text: Add.conns; color: Theme.text; font-weight: 600; }
+                    }
+                    Slider { min: 1; max: 32; value <=> Add.conns; }
+                    Text { text: @tr("Çoğu sunucu için 8 yeterli. Fazlası bazı sunucularda engellenmeye yol açar."); color: Theme.text-3; font-size: 12px; wrap: word-wrap; }
+                }
+            }
+            if Add.phase == "http": Footer { folder: Add.folder; go-text: @tr("İndir"); }
+
+            if Add.phase == "batch": VerticalLayout {
+                padding: 16px;
+                padding-left: 20px;
+                padding-right: 20px;
+                spacing: 16px;
+                Text { text: Add.batch-count; color: Theme.text; }
+                VerticalLayout {
+                    spacing: 4px;
+                    for l in Add.batch-lines: Text { text: l; color: Theme.text-2; font-family: l.character-count > 0 && l != "…" ? Theme.mono : ""; font-size: 12px; overflow: elide; }
+                }
+                VerticalLayout {
+                    spacing: 8px;
+                    HorizontalLayout {
+                        Text { text: @tr("Bağlantı sayısı"); color: Theme.text-2; font-size: 12px; font-weight: 500; horizontal-stretch: 1; }
+                        Text { text: Add.conns; color: Theme.text; font-weight: 600; }
+                    }
+                    Slider { min: 1; max: 32; value <=> Add.conns; }
+                }
+            }
+            if Add.phase == "batch": Footer { folder: Add.folder; go-text: @tr("İndir"); }
+        }
+    }
+}
+

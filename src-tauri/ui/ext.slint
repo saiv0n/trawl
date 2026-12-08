@@ -1,0 +1,97 @@
+import { Theme, Ico, Btn, IconBtn, Sheet } from "widgets.slint";
+
+export global Ext {
+    in-out property <bool> live;
+    in-out property <string> head;
+    in-out property <string> rest;
+    in-out property <string> path;
+    callback copy-addr();
+    callback open-folder();
+    callback close();
+}
+
+component Step inherits HorizontalLayout {
+    in property <int> n;
+    in property <string> title;
+    in property <string> desc;
+    spacing: 12px;
+    Rectangle {
+        width: 24px;
+        height: 24px;
+        border-radius: 12px;
+        background: Theme.surface-2;
+        border-width: 1px;
+        border-color: Theme.border;
+        Text { text: root.n; color: Theme.text-2; font-size: 12px; font-weight: 600; }
+    }
+    VerticalLayout {
+        horizontal-stretch: 1;
+        spacing: 2px;
+        Text { text: root.title; color: Theme.text; font-weight: 600; wrap: word-wrap; }
+        Text { text: root.desc; color: Theme.text-3; font-size: 12.5px; wrap: word-wrap; }
+    }
+}
+
+export component ExtDialog inherits Sheet {
+    w: 560px;
+    dismiss => { Ext.close(); }
+    FocusScope {
+        init => { self.focus(); }
+        key-pressed(e) => {
+            if e.text == Key.Escape { Ext.close(); return accept; }
+            return reject;
+        }
+        VerticalLayout {
+            HorizontalLayout {
+                padding: 20px;
+                padding-bottom: 12px;
+                spacing: 12px;
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 4px;
+                    Text { text: @tr("Tarayıcı eklentisi"); color: Theme.text; font-size: 16px; font-weight: 600; }
+                    Text { text: @tr("Sayfada çalan videoyu ve sesi yakalar, tarayıcıdaki indirmeleri Trawl'a devreder."); color: Theme.text-2; wrap: word-wrap; }
+                }
+                IconBtn { icon: "x"; tip: @tr("Kapat"); clicked => { Ext.close(); } }
+            }
+            HorizontalLayout {
+                padding-left: 20px;
+                padding-right: 20px;
+                Rectangle {
+                    border-radius: Theme.r2;
+                    background: Ext.live ? Theme.ok-soft : Theme.surface-2;
+                    HorizontalLayout {
+                        padding: 10px;
+                        padding-left: 12px;
+                        spacing: 8px;
+                        Rectangle { width: 8px; height: 8px; border-radius: 4px; cross-axis-self-alignment: center; background: Ext.live ? Theme.ok : Theme.text-3; }
+                        Text { text: Ext.head; color: Theme.text; font-weight: 600; vertical-alignment: center; }
+                        Text { text: Ext.rest; color: Theme.text-2; vertical-alignment: center; wrap: word-wrap; horizontal-stretch: 1; }
+                    }
+                }
+            }
+            VerticalLayout {
+                padding: 20px;
+                spacing: 14px;
+                Step { n: 1; title: @tr("Tarayıcının uzantılar sayfasını açın"); desc: @tr("chrome://extensions, edge://extensions ya da brave://extensions. Chrome adresini aşağıdan kopyalayabilirsiniz."); }
+                Step { n: 2; title: @tr("Geliştirici modunu açın"); desc: @tr("Sağ üstteki anahtar."); }
+                Step { n: 3; title: @tr("Paketlenmemiş öğe yükle'ye tıklayın"); desc: @tr("Açılan Trawl eklenti klasörünü seçin."); }
+                Step { n: 4; title: @tr("Hazır"); desc: @tr("Videoların üstünde İndir düğmesi çıkar, indirmeler Trawl'a gelir. Trawl kapalıyken bile: eklenti onu kendisi açar."); }
+            }
+            Rectangle {
+                height: 57px;
+                background: Theme.bg;
+                Rectangle { y: 0; height: 1px; background: Theme.border-subtle; }
+                HorizontalLayout {
+                    padding: 12px;
+                    padding-left: 20px;
+                    padding-right: 16px;
+                    spacing: 8px;
+                    Text { text: Ext.path != "" ? Ext.path : @tr("Bağlantı noktası 127.0.0.1:47321"); color: Theme.text-3; font-family: Theme.mono; font-size: 12px; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+                    Btn { text: @tr("Adresi kopyala"); icon: "copy"; clicked => { Ext.copy-addr(); } }
+                    Btn { text: @tr("Klasörü aç"); icon: "folder"; kind: "primary"; clicked => { Ext.open-folder(); } }
+                }
+            }
+        }
+    }
+}

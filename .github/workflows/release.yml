@@ -13,29 +13,35 @@ jobs:
       matrix:
         include:
           - os: windows-latest
-            args: --bundles nsis
+            formats: nsis
           # eski glibc, appimage daha çok dağıtımda açılsın
           - os: ubuntu-22.04
-            args: --bundles deb,rpm,appimage
+            formats: deb,appimage
     runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: src-tauri
     steps:
       - uses: actions/checkout@v4
       - if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev librsvg2-dev libxdo-dev libsoup-3.0-dev libayatana-appindicator3-dev patchelf
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
+        run: sudo apt-get update && sudo apt-get install -y libfontconfig1-dev libxkbcommon-dev
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
-      - run: npm ci
-      - uses: tauri-apps/tauri-action@v0
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - run: cargo install cargo-packager --locked
+      - run: cargo packager --release -f ${{ matrix.formats }}
+      - if: runner.os == 'Linux'
+        run: cargo install cargo-generate-rpm --locked && cargo generate-rpm
+      - uses: softprops/action-gh-release@v2
         with:
-          tagName: ${{ github.ref_name }}
-          releaseName: Trawl ${{ github.ref_name }}
-          releaseDraft: true
-          args: ${{ matrix.args }}
+          tag_name: ${{ github.ref_name }}
+          name: Trawl ${{ github.ref_name }}
+          # taslak olursa uygulamalar yeni sürümü göremez
+          draft: false
+          files: |
+            src-tauri/target/release/*-setup.exe
+            src-tauri/target/release/*.deb
+            src-tauri/target/release/*.AppImage
+            src-tauri/target/generate-rpm/*.rpm

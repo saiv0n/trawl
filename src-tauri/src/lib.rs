@@ -1,3 +1,4 @@
+mod app;
 mod bridge;
 mod http;
 mod manager;
@@ -9,24 +10,25 @@ mod refresh;
 mod scrape;
 mod stream;
 mod tools;
+mod ui;
+mod update;
 mod util;
 #[cfg(test)]
 mod e2e_tests;
 #[cfg(test)]
 mod e2e_more;
 
-use manager::{Manager, Snapshot};
+use manager::Manager;
 use model::{MediaOpts, Settings};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::sync::Arc;
-use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
-use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Emitter, Manager as _, State, WindowEvent};
 use util::*;
 
-type M<'a> = State<'a, Arc<Manager>>;
+pub const APP_ID: &str = "app.trawl.downloader";
+
+type M<'a> = &'a Arc<Manager>;
 type R<T> = Result<T, String>;
 
 fn e<E: std::fmt::Display>(x: E) -> String {
@@ -35,7 +37,7 @@ fn e<E: std::fmt::Display>(x: E) -> String {
 
 #[derive(Deserialize, Default, Clone)]
 #[serde(default)]
-struct EntryIn {
+pub(crate) struct EntryIn {
     url: String,
     title: String,
     thumb: String,
@@ -43,7 +45,7 @@ struct EntryIn {
 
 #[derive(Deserialize, Default, Clone)]
 #[serde(default)]
-struct AddIn {
+pub(crate) struct AddIn {
     kind: String,
     url: String,
     name: String,
@@ -73,22 +75,10 @@ fn add_one(m: &Manager, p: AddIn) -> Vec<String> {
     vec![m.add_media(p.url, p.opts, p.title, p.thumb, p.folder, p.headers, start)]
 }
 
-#[tauri::command]
-fn snapshot(m: M) -> Snapshot {
-    m.snapshot()
-}
-
-#[tauri::command]
-fn get_settings(m: M) -> Settings {
-    m.settings.lock().clone()
-}
-
-#[tauri::command]
 fn set_settings(m: M, s: Settings) {
     m.set_settings(s);
 }
 
-#[tauri::command]
 async fn analyze(url: String, headers: Option<BTreeMap<String, String>>) -> R<Value> {
     let url = url.trim().to_string();
     let h = headers.unwrap_or_default();
@@ -134,61 +124,49 @@ async fn analyze(url: String, headers: Option<BTreeMap<String, String>>) -> R<Va
     }
 }
 
-#[tauri::command]
-async fn scrape_page(app: AppHandle, url: String, depth: u32, headers: Option<BTreeMap<String, String>>) -> R<scrape::ScrapeResult> {
+async fn scrape_page(app: app::App, url: String, depth: u32, headers: Option<BTreeMap<String, String>>) -> R<scrape::ScrapeResult> {
     let h = headers.unwrap_or_default();
-    let a = app.clone();
     scrape::crawl(&url, depth.min(2), &h, move |pages, found| {
-        let _ = a.emit("scrape-progress", json!({"pages": pages, "found": found}));
+        app.send(app::Ev::Scrape(pages, found));
     })
     .await
     .map_err(e)
 }
 
-#[tauri::command]
 fn add(m: M, p: AddIn) -> Vec<String> {
-    add_one(&m, p)
+    add_one(m, p)
 }
 
-#[tauri::command]
 fn add_many(m: M, list: Vec<AddIn>) -> usize {
-    list.into_iter().map(|p| add_one(&m, p).len()).sum()
+    list.into_iter().map(|p| add_one(m, p).len()).sum()
 }
 
-#[tauri::command]
 fn pause(m: M, id: String) {
     m.pause(&id)
 }
-#[tauri::command]
 fn resume(m: M, id: String) {
     m.resume(&id)
 }
-#[tauri::command]
 fn start_now(m: M, id: String) {
     m.start_now(&id)
 }
-#[tauri::command]
 fn restart(m: M, id: String) {
     m.restart(&id)
 }
-#[tauri::command]
 async fn remove(m: M<'_>, id: String, delete_file: bool) -> R<()> {
     m.remove(&id, delete_file).await;
     Ok(())
 }
-#[tauri::command]
 async fn update_url(m: M<'_>, id: String, url: String) -> R<()> {
     m.update_url(&id, url).await
 }
 
-#[tauri::command]
 fn free_space(m: M) -> u64 {
     let f = m.settings.lock().folder.clone();
     http::free_space(std::path::Path::new(&f)).unwrap_or(0)
 }
 
 /// bitmemişler ya da hepsi, satır başına bir adres
-#[tauri::command]
 fn export_list(m: M, path: String, all: bool) -> R<usize> {
     let urls: Vec<String> = m
         .tasks
@@ -203,7 +181,6 @@ fn export_list(m: M, path: String, all: bool) -> R<usize> {
     Ok(urls.len())
 }
 
-#[tauri::command]
 fn import_list(path: String) -> R<String> {
     let b = std::fs::read(&path).map_err(|e| e.to_string())?;
     if b.len() > 16 << 20 {
@@ -212,45 +189,35 @@ fn import_list(path: String) -> R<String> {
     Ok(String::from_utf8_lossy(&b).to_string())
 }
 
-#[tauri::command]
 fn set_task_limit(m: M, id: String, kb: u64) {
     m.set_task_limit(&id, kb);
 }
 
-#[tauri::command]
 fn move_task(m: M, id: String, to: usize) {
     m.move_task(&id, to)
 }
-#[tauri::command]
 fn pause_all(m: M) {
     m.pause_all()
 }
-#[tauri::command]
 fn resume_all(m: M) {
     m.resume_all()
 }
-#[tauri::command]
-fn clear_done(m: M) {
-    m.clear_done()
-}
 
-#[tauri::command]
 fn open_task(m: M, id: String) -> R<()> {
     let (p, _) = m.path_of(&id).ok_or("İndirme bulunamadı")?;
     if !std::path::Path::new(&p).exists() {
         return Err("Dosya bulunamadı, taşınmış ya da silinmiş olabilir".into());
     }
-    tauri_plugin_opener::open_path(p, None::<&str>).map_err(e)
+    app::open_path(p)
 }
 
-#[tauri::command]
 fn reveal_task(m: M, id: String) -> R<()> {
     let (p, folder) = m.path_of(&id).ok_or("İndirme bulunamadı")?;
     if std::path::Path::new(&p).exists() {
         reveal(&p, &folder)?;
     } else {
         let _ = std::fs::create_dir_all(&folder);
-        tauri_plugin_opener::open_path(folder, None::<&str>).map_err(e)?;
+        app::open_path(folder)?;
     }
     Ok(())
 }
@@ -275,41 +242,35 @@ fn reveal(p: &str, folder: &str) -> R<()> {
             .status()
             .is_ok_and(|s| s.success());
     if !ok {
-        tauri_plugin_opener::open_path(folder, None::<&str>).map_err(e)?;
+        app::open_path(folder)?;
     }
     Ok(())
 }
 
-#[tauri::command]
 fn open_folder(m: M, path: Option<String>) -> R<()> {
     let p = path.unwrap_or_else(|| m.settings.lock().folder.clone());
     let _ = std::fs::create_dir_all(&p);
-    tauri_plugin_opener::open_path(p, None::<&str>).map_err(e)
+    app::open_path(p)
 }
 
-#[tauri::command]
 fn read_clipboard() -> String {
     arboard::Clipboard::new().and_then(|mut c| c.get_text()).unwrap_or_default()
 }
 
-#[tauri::command]
 fn write_clipboard(text: String) {
     if let Ok(mut c) = arboard::Clipboard::new() {
         let _ = c.set_text(text);
     }
 }
 
-#[tauri::command]
 async fn tools_status() -> tools::ToolStatus {
     tools::status().await
 }
 
-#[tauri::command]
-async fn tools_install(app: AppHandle, which: String) -> R<()> {
+async fn tools_install(app: app::App, which: String) -> R<()> {
     tools::install(app, which).await.map_err(e)
 }
 
-#[tauri::command]
 async fn verify_hash(m: M<'_>, id: String, expected: String) -> R<Value> {
     let (path, _) = m.path_of(&id).ok_or("İndirme bulunamadı")?;
     let want = expected.trim().to_lowercase();
@@ -317,7 +278,6 @@ async fn verify_hash(m: M<'_>, id: String, expected: String) -> R<Value> {
     Ok(json!({"ok": got == expected.trim().to_lowercase(), "algo": algo, "got": got}))
 }
 
-#[tauri::command]
 fn cancel_shutdown() {
     #[cfg(windows)]
     let _ = std::process::Command::new("shutdown").arg("/a").no_window().spawn();
@@ -325,66 +285,54 @@ fn cancel_shutdown() {
     let _ = std::process::Command::new("shutdown").arg("-c").no_window().spawn();
 }
 
-#[tauri::command]
 fn ext_status(m: M) -> Value {
     let seen = m.ext_seen.load(std::sync::atomic::Ordering::Relaxed);
     let (version, browser) = m.ext_info.lock().clone();
     json!({"ago": if seen > 0 { model::now() - seen } else { -1 }, "version": version, "browser": browser, "id": native::CHROME_IDS[0], "bridge_error": *m.bridge_err.lock()})
 }
 
-#[tauri::command]
-fn ext_folder(app: AppHandle) -> String {
+fn ext_folder() -> String {
     let mut c = vec![];
-    if let Ok(r) = app.path().resource_dir() {
-        c.push(r.join("extension"));
+    if let Some(d) = std::env::current_exe().ok().and_then(|p| p.parent().map(|p| p.to_path_buf())) {
+        c.push(d.join("extension"));
+        // deb/rpm'de exe /usr/bin'de, kaynaklar /usr/lib altında
+        c.push(d.join("../lib/Trawl/extension"));
+        c.push(d.join("../lib/trawl/extension"));
+    }
+    if let Some(a) = std::env::var_os("APPDIR") {
+        c.push(std::path::PathBuf::from(&a).join("usr/lib/Trawl/extension"));
+        c.push(std::path::PathBuf::from(a).join("usr/lib/trawl/extension"));
     }
     c.push(std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..").join("extension"));
     let p = c.into_iter().find(|p| p.exists()).unwrap_or_default();
     let p = p.canonicalize().unwrap_or(p).to_string_lossy().trim_start_matches(r"\\?\").to_string();
-    let _ = tauri_plugin_opener::open_path(&p, None::<&str>);
+    let _ = app::open_path(&p);
     p
 }
 
-#[tauri::command]
-fn ui_ready(app: AppHandle, m: M) {
-    m.ui_ready();
-    if !std::env::args().any(|a| a == "--tray") {
-        bridge::show(&app);
+/// pencere kapatılınca: tepside kalınacaksa true
+fn close_window(m: M) -> bool {
+    if !m.settings.lock().tray {
+        return false;
     }
-}
-
-#[tauri::command]
-fn close_window(app: AppHandle, m: M) {
-    if m.settings.lock().tray {
-        if let Some(w) = app.get_webview_window("main") {
-            let _ = w.hide();
-        }
-        let first = {
-            let mut s = m.settings.lock();
-            let f = !s.tray_told;
-            s.tray_told = true;
-            f
-        };
-        if first {
-            let _ = app.emit("settings-changed", &*m.settings.lock());
-            m.save();
-            m.os_notify("Trawl arka planda çalışıyor", "İndirmeler sürüyor. Simgeye tıklayınca pencere açılır; kapatmak için sağ tık › Çıkış.");
-        }
-    } else {
-        quit(&app, &m);
+    let first = {
+        let mut s = m.settings.lock();
+        let f = !s.tray_told;
+        s.tray_told = true;
+        f
+    };
+    if first {
+        m.app.send(app::Ev::Settings(m.settings.lock().clone()));
+        m.save();
+        app::notify("Trawl arka planda çalışıyor", "İndirmeler sürüyor. Simgeye tıklayınca pencere açılır; kapatmak için sağ tık › Çıkış.");
     }
+    true
 }
 
-#[tauri::command]
-fn quit_app(app: AppHandle, m: M) {
-    quit(&app, &m);
-}
-
-fn quit(app: &AppHandle, m: &Manager) {
+fn quit(m: &Manager) {
     m.shutdown();
     std::thread::sleep(std::time::Duration::from_millis(200));
     m.save();
-    app.exit(0);
 }
 
 fn looks_downloadable(u: &str) -> bool {
@@ -486,79 +434,22 @@ pub fn run() {
         native::run_host(origin);
         return;
     }
+    let url = std::env::args().find(|a| a.starts_with("http"));
+    if bridge::hand_off(url.as_deref()) {
+        return;
+    }
     std::thread::spawn(native::register);
-    tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|app, argv, _| {
-            bridge::show(app);
-            if let Some(u) = argv.iter().find(|a| a.starts_with("http")) {
-                app.state::<Arc<Manager>>().notice(json!({"type": "external", "url": u}));
-            }
-        }))
-        .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_opener::init())
-        .plugin(tauri_plugin_notification::init())
-        .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec!["--tray"])))
-        .setup(|app| {
-            let m = Manager::new(app.handle().clone());
-            app.manage(m.clone());
-            tauri::async_runtime::spawn(bridge::serve(m.clone()));
-            clipboard_watch(m.clone());
-            tauri::async_runtime::spawn(tools::auto_update(m.clone()));
-
-            let show = MenuItem::with_id(app, "show", "Trawl'ı aç", true, None::<&str>)?;
-            let pa = MenuItem::with_id(app, "pause_all", "Hepsini duraklat", true, None::<&str>)?;
-            let ra = MenuItem::with_id(app, "resume_all", "Hepsini sürdür", true, None::<&str>)?;
-            let q = MenuItem::with_id(app, "quit", "Çıkış", true, None::<&str>)?;
-            let sep = PredefinedMenuItem::separator(app)?;
-            let menu = Menu::with_items(app, &[&show, &pa, &ra, &sep, &q])?;
-            TrayIconBuilder::with_id("tray")
-                .icon(app.default_window_icon().unwrap().clone())
-                .tooltip("Trawl")
-                .menu(&menu)
-                .show_menu_on_left_click(false)
-                .on_menu_event(|app, ev| {
-                    let m = app.state::<Arc<Manager>>();
-                    match ev.id.as_ref() {
-                        "show" => bridge::show(app),
-                        "pause_all" => m.pause_all(),
-                        "resume_all" => m.resume_all(),
-                        "quit" => quit(app, &m),
-                        _ => {}
-                    }
-                })
-                .on_tray_icon_event(|tray, ev| {
-                    if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = ev {
-                        bridge::show(tray.app_handle());
-                    }
-                })
-                .build(app)?;
-            let args: Vec<String> = std::env::args().collect();
-            if let Some(u) = args.iter().find(|a| a.starts_with("http")).cloned() {
-                // arayüz hazır olunca kuyruktan gider
-                app.state::<Arc<Manager>>().notice(json!({"type": "external", "url": u}));
-            }
-            Ok(())
-        })
-        .on_window_event(|w, ev| {
-            if let WindowEvent::CloseRequested { api, .. } = ev {
-                let app = w.app_handle();
-                let m = app.state::<Arc<Manager>>();
-                if m.settings.lock().tray {
-                    api.prevent_close();
-                    let _ = w.hide();
-                } else {
-                    m.shutdown();
-                }
-            }
-        })
-        .invoke_handler(tauri::generate_handler![
-            snapshot, get_settings, set_settings, analyze, scrape_page, add, add_many, pause, resume, start_now,
-            restart, remove, move_task, update_url, free_space, pause_all, resume_all, clear_done, open_task, reveal_task, open_folder,
-            read_clipboard, write_clipboard, tools_status, tools_install, cancel_shutdown, ext_folder, ext_status, ui_ready,
-            close_window, quit_app, verify_hash, set_task_limit, export_list, import_list
-        ])
-        .run(tauri::generate_context!())
-        .expect("Trawl başlatılamadı");
+    let app = app::App::default();
+    let _rt = app::rt().enter();
+    let m = Manager::new(app.clone());
+    app::spawn(bridge::serve(m.clone()));
+    clipboard_watch(m.clone());
+    app::spawn(tools::auto_update(m.clone()));
+    if let Some(u) = url {
+        // arayüz hazır olunca kuyruktan gider
+        m.notice(json!({"type": "external", "url": u}));
+    }
+    ui::run(m);
 }
 
 #[cfg(test)]

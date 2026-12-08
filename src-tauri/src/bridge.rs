@@ -9,7 +9,6 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::sync::Arc;
-use tauri::{Emitter, Manager as _};
 use tower_http::cors::{AllowOrigin, CorsLayer};
 
 pub const PORT: u16 = 47321;
@@ -71,39 +70,8 @@ struct ProbeReq {
     headers: BTreeMap<String, String>,
 }
 
-pub fn show(app: &tauri::AppHandle) {
-    if let Some(w) = app.get_webview_window("main") {
-        let _ = w.show();
-        let _ = w.unminimize();
-        // tarayıcı öndeyken windows odak çalmaya izin vermiyor, sadece görev çubuğu yanıp sönüyordu
-        #[cfg(windows)]
-        if let Ok(h) = w.hwnd() {
-            force_front(h.0 as _);
-        }
-        let _ = w.set_focus();
-    }
-}
-
-#[cfg(windows)]
-fn force_front(h: windows_sys::Win32::Foundation::HWND) {
-    use windows_sys::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
-    use windows_sys::Win32::UI::WindowsAndMessaging::*;
-    unsafe {
-        let fg = GetForegroundWindow();
-        if fg == h {
-            return;
-        }
-        let fg_thread = GetWindowThreadProcessId(fg, std::ptr::null_mut());
-        let me = GetCurrentThreadId();
-        let attached = fg_thread != 0 && fg_thread != me && AttachThreadInput(me, fg_thread, 1) != 0;
-        SetWindowPos(h, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW);
-        SetWindowPos(h, HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW);
-        BringWindowToTop(h);
-        SetForegroundWindow(h);
-        if attached {
-            AttachThreadInput(me, fg_thread, 0);
-        }
-    }
+pub fn show(app: &crate::app::App) {
+    app.send(crate::app::Ev::Show);
 }
 
 async fn ping(State(m): State<Arc<Manager>>, h: HeaderMap, Query(q): Query<BTreeMap<String, String>>) -> Json<Value> {
@@ -210,7 +178,7 @@ async fn site(State(m): State<Arc<Manager>>, h: HeaderMap, Json(r): Json<SiteReq
         s.intercept_skip.push(host);
     }
     m.set_settings(s.clone());
-    let _ = m.app.emit("settings-changed", &s);
+    m.app.send(crate::app::Ev::Settings(s.clone()));
     (StatusCode::OK, Json(json!({"ok": true, "skip": s.intercept_skip})))
 }
 
@@ -228,6 +196,39 @@ async fn refresh_result(State(m): State<Arc<Manager>>, h: HeaderMap, Json(r): Js
     }
     let ok = crate::refresh::result(m, r.id, r.candidates).await;
     (StatusCode::OK, Json(json!({"ok": ok})))
+}
+
+#[derive(Deserialize, Default)]
+#[serde(default)]
+struct InstanceReq {
+    url: String,
+}
+
+/// ikinci kez açılan Trawl buraya haber verip kapanıyor. web sayfası özel başlığı ön kontrolsüz yollayamaz
+async fn instance(State(m): State<Arc<Manager>>, h: HeaderMap, Json(r): Json<InstanceReq>) -> StatusCode {
+    if h.contains_key("origin") || h.get("x-trawl-instance").is_none() {
+        return StatusCode::FORBIDDEN;
+    }
+    show(&m.app);
+    if r.url.starts_with("http") {
+        m.notice(json!({"type": "external", "url": r.url}));
+    }
+    StatusCode::OK
+}
+
+/// zaten açık bir Trawl varsa öne getirir, true dönerse bu örnek kapanmalı
+pub fn hand_off(url: Option<&str>) -> bool {
+    use std::io::{Read, Write};
+    let Ok(mut s) = std::net::TcpStream::connect_timeout(&([127, 0, 0, 1], PORT).into(), std::time::Duration::from_millis(400)) else { return false };
+    let _ = s.set_read_timeout(Some(std::time::Duration::from_secs(2)));
+    let body = json!({"url": url.unwrap_or("")}).to_string();
+    let req = format!("POST /instance HTTP/1.1\r\nHost: 127.0.0.1\r\nx-trawl-instance: 1\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+    if s.write_all(req.as_bytes()).is_err() {
+        return false;
+    }
+    let mut buf = [0u8; 32];
+    let n = s.read(&mut buf).unwrap_or(0);
+    String::from_utf8_lossy(&buf[..n]).starts_with("HTTP/1.1 200")
 }
 
 async fn show_req(State(m): State<Arc<Manager>>, h: HeaderMap) -> StatusCode {
@@ -252,6 +253,7 @@ pub async fn serve(m: Arc<Manager>) {
         .route("/jobs", post(jobs))
         .route("/refresh-result", post(refresh_result))
         .route("/show", post(show_req))
+        .route("/instance", post(instance))
         .layer(cors)
         .with_state(m.clone());
     // önceki örnek yeni kapanıyorsa port bir an dolu kalabiliyor

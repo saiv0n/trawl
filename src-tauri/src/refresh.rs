@@ -89,7 +89,7 @@ pub fn try_start(m: &Arc<Manager>, t: &Arc<Task>, msg: &str) -> bool {
     }
     // eklenti cevap vermezse sonsuza dek beklemesin
     let (m2, t2) = (m.clone(), t.clone());
-    tauri::async_runtime::spawn(async move {
+    crate::app::spawn(async move {
         tokio::time::sleep(Duration::from_secs(WAIT_SECS)).await;
         let job = {
             let mut q = m2.refresh.lock();

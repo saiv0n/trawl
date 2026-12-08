@@ -1,0 +1,194 @@
+import { ListView } from "std-widgets.slint";
+import { Theme, Ico, Btn, IconBtn, Spinner, Field, Check, Sheet, Seg, Switch } from "widgets.slint";
+
+export struct GTab { key: string, label: string, icon: string, n: int }
+export struct GItem { title: string, url: string, src: string, size: string, icon: string, on: bool, img: image, has-img: bool }
+
+export global Grab {
+    in-out property <string> title;
+    in-out property <string> sub;
+    in-out property <image> icon;
+    in-out property <bool> has-icon;
+    in-out property <int> depth;
+    in-out property <bool> scanning;
+    in-out property <string> prog;
+    in-out property <[GTab]> tabs;
+    in-out property <string> tab: "all";
+    in-out property <string> q;
+    in-out property <bool> min-size: true;
+    in-out property <[GItem]> items;
+    in-out property <bool> all-on;
+    in-out property <int> picked;
+    in-out property <string> sel-size;
+    in-out property <bool> has-any;
+    callback set-tab(string);
+    callback set-q(string);
+    callback toggle-min();
+    callback toggle(int);
+    callback toggle-all();
+    callback deep(int);
+    callback download();
+    callback clear-filters();
+    callback close();
+}
+
+export component Grabber inherits Sheet {
+    w: 860px;
+    dismiss => { Grab.close(); }
+    FocusScope {
+        height: min(680px, root.height - 64px);
+        init => { self.focus(); }
+        key-pressed(e) => {
+            if e.text == Key.Escape { Grab.close(); return accept; }
+            return reject;
+        }
+        VerticalLayout {
+            HorizontalLayout {
+                padding: 14px;
+                padding-left: 20px;
+                spacing: 12px;
+                if Grab.has-icon: Image { source: Grab.icon; width: 18px; height: 18px; cross-axis-self-alignment: center; }
+                if !Grab.has-icon: Ico { n: "globe"; size: 18px; cross-axis-self-alignment: center; }
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    Text { text: Grab.title; color: Theme.text; font-size: 16px; font-weight: 600; overflow: elide; }
+                    Text { text: Grab.sub; color: Theme.text-3; font-size: 12px; overflow: elide; }
+                }
+                Seg {
+                    cross-axis-self-alignment: center;
+                    items: [@tr("Bu sayfa"), @tr("1 seviye"), @tr("2 seviye")];
+                    current: Grab.depth;
+                    enabled: !Grab.scanning;
+                    picked(i) => { Grab.deep(i); }
+                }
+                IconBtn { icon: "x"; tip: @tr("Kapat"); cross-axis-self-alignment: center; clicked => { Grab.close(); } }
+            }
+            Rectangle { height: 1px; background: Theme.border-subtle; }
+            HorizontalLayout {
+                padding: 8px;
+                padding-left: 16px;
+                spacing: 4px;
+                alignment: start;
+                for t in Grab.tabs: Rectangle {
+                    height: 28px;
+                    width: tl.preferred-width;
+                    border-radius: Theme.r1;
+                    background: Grab.tab == t.key ? Theme.selected : ta.has-hover ? Theme.hover : transparent;
+                    tl := HorizontalLayout {
+                        padding-left: 8px;
+                        padding-right: 8px;
+                        spacing: 6px;
+                        Ico { n: t.icon; size: 14px; colorize: Grab.tab == t.key ? Theme.accent : Theme.text-2; cross-axis-self-alignment: center; }
+                        Text { text: t.label; color: Grab.tab == t.key ? Theme.text : Theme.text-2; font-weight: 500; vertical-alignment: center; }
+                        Text { text: t.n; color: Theme.text-3; font-size: 12px; vertical-alignment: center; }
+                    }
+                    ta := TouchArea { mouse-cursor: pointer; clicked => { Grab.set-tab(t.key); } }
+                }
+            }
+            HorizontalLayout {
+                padding-left: 16px;
+                padding-right: 16px;
+                padding-bottom: 8px;
+                spacing: 16px;
+                Field { width: 260px; height: 30px; placeholder: @tr("Süz"); text <=> Grab.q; edited(v) => { Grab.set-q(v); } }
+                Rectangle {
+                    width: ml.preferred-width;
+                    ml := HorizontalLayout {
+                        spacing: 10px;
+                        Switch { on: Grab.min-size; cross-axis-self-alignment: center; }
+                        Text { text: @tr("Küçük görselleri gizle"); color: Theme.text; vertical-alignment: center; }
+                    }
+                    TouchArea { mouse-cursor: pointer; clicked => { Grab.toggle-min(); } }
+                }
+                Rectangle { horizontal-stretch: 1; }
+            }
+            Rectangle {
+                height: 30px;
+                background: Theme.bg;
+                HorizontalLayout {
+                    padding-left: 16px;
+                    padding-right: 16px;
+                    spacing: 12px;
+                    Rectangle {
+                        width: 16px;
+                        Check { on: Grab.all-on; }
+                        TouchArea { mouse-cursor: pointer; clicked => { Grab.toggle-all(); } }
+                    }
+                    Rectangle { width: 36px; }
+                    Text { text: @tr("Ad"); color: Theme.text-3; font-size: 12px; font-weight: 500; vertical-alignment: center; horizontal-stretch: 1; }
+                    Text { width: 70px; text: @tr("Kaynak"); color: Theme.text-3; font-size: 12px; font-weight: 500; vertical-alignment: center; }
+                    Text { width: 80px; text: @tr("Boyut"); color: Theme.text-3; font-size: 12px; font-weight: 500; vertical-alignment: center; horizontal-alignment: right; }
+                }
+                Rectangle { y: parent.height - 1px; height: 1px; background: Theme.border-subtle; }
+            }
+            Rectangle {
+                vertical-stretch: 1;
+                ListView {
+                    for it[i] in Grab.items: Rectangle {
+                        height: 48px;
+                        background: it.on ? Theme.selected : ia.has-hover ? Theme.hover : transparent;
+                        HorizontalLayout {
+                            padding-left: 16px;
+                            padding-right: 16px;
+                            spacing: 12px;
+                            Check { on: it.on; cross-axis-self-alignment: center; }
+                            Rectangle {
+                                width: 36px;
+                                height: 36px;
+                                cross-axis-self-alignment: center;
+                                border-radius: Theme.r1;
+                                background: Theme.surface-2;
+                                clip: true;
+                                if it.has-img: Image { source: it.img; width: parent.width; height: parent.height; image-fit: cover; }
+                                if !it.has-img: Ico { n: it.icon; size: 15px; }
+                            }
+                            VerticalLayout {
+                                horizontal-stretch: 1;
+                                alignment: center;
+                                Text { text: it.title; color: Theme.text; font-weight: 500; overflow: elide; }
+                                Text { text: it.url; color: Theme.text-3; font-family: Theme.mono; font-size: 11.5px; overflow: elide; }
+                            }
+                            Text { width: 70px; text: it.src; color: Theme.text-2; font-size: 12px; vertical-alignment: center; }
+                            Text { width: 80px; text: it.size; color: Theme.text-2; font-size: 12.5px; horizontal-alignment: right; vertical-alignment: center; }
+                        }
+                        Rectangle { y: parent.height - 1px; height: 1px; background: Theme.border-subtle; }
+                        ia := TouchArea { mouse-cursor: pointer; clicked => { Grab.toggle(i); } }
+                    }
+                }
+                if Grab.scanning: Rectangle {
+                    background: Theme.surface.with-alpha(0.92);
+                    VerticalLayout {
+                        alignment: center;
+                        spacing: 6px;
+                        HorizontalLayout { alignment: center; Spinner { size: 18px; } }
+                        Text { text: Grab.prog; color: Theme.text; font-weight: 600; horizontal-alignment: center; }
+                        Text { text: @tr("Aynı sitedeki bağlantılar geziliyor"); color: Theme.text-3; font-size: 12px; horizontal-alignment: center; }
+                    }
+                }
+                if !Grab.scanning && Grab.items.length == 0: VerticalLayout {
+                    alignment: center;
+                    spacing: 12px;
+                    Text { text: Grab.has-any ? @tr("Süzgece uyan dosya yok.") : @tr("Bu sayfada indirilebilir dosya bulunamadı."); color: Theme.text-2; horizontal-alignment: center; }
+                    HorizontalLayout {
+                        alignment: center;
+                        Btn { small: true; text: Grab.has-any ? @tr("Süzgeçleri temizle") : @tr("Bağlantılı sayfaları da tara"); clicked => { if Grab.has-any { Grab.clear-filters(); } else { Grab.deep(1); } } }
+                    }
+                }
+            }
+            Rectangle {
+                height: 57px;
+                background: Theme.bg;
+                Rectangle { y: 0; height: 1px; background: Theme.border-subtle; }
+                HorizontalLayout {
+                    padding: 12px;
+                    padding-left: 20px;
+                    padding-right: 16px;
+                    spacing: 8px;
+                    Text { text: @tr("{0} seçili", Grab.picked) + Grab.sel-size; color: Theme.text-2; vertical-alignment: center; horizontal-stretch: 1; }
+                    Btn { large: true; text: @tr("Vazgeç"); clicked => { Grab.close(); } }
+                    Btn { large: true; kind: "primary"; icon: "down"; text: @tr("{0} dosyayı indir", Grab.picked); enabled: Grab.picked > 0; clicked => { Grab.download(); } }
+                }
+            }
+        }
+    }
+}

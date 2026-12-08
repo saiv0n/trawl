@@ -118,26 +118,22 @@ On Windows, an empty file named `portable` next to the exe keeps settings, the l
 
 ## Building from source
 
-You need Node 22 and stable Rust.
+You need stable Rust. The UI is drawn with Slint, no webview.
 
 ```bash
-npm install
-npx tauri dev
+cd src-tauri
+cargo run
 ```
 
-For the UI alone with sample data, run `npx vite` and open http://localhost:1420. Add `?demo&lang=en` for the data used in the screenshots.
+On Linux you also need the fontconfig headers (`sudo apt install libfontconfig1-dev` on Ubuntu and Debian).
 
-Windows installer:
-
-```powershell
-npx tauri build --bundles nsis
-```
-
-Linux packages, after installing the WebKitGTK headers (Ubuntu and Debian names):
+Packages are made with cargo-packager, rpm with cargo-generate-rpm:
 
 ```bash
-sudo apt install libwebkit2gtk-4.1-dev librsvg2-dev libxdo-dev libsoup-3.0-dev libayatana-appindicator3-dev patchelf
-npx tauri build --bundles deb,rpm,appimage
+cargo install cargo-packager cargo-generate-rpm
+cargo packager --release -f nsis           # Windows
+cargo packager --release -f deb,appimage   # Linux
+cargo generate-rpm
 ```
 
 Pushing a `v*` tag builds every package in CI and drafts a release with them.
@@ -154,7 +150,8 @@ Pushing a `v*` tag builds every package in CI and drafts a release with them.
 | `src-tauri/src/tools.rs` | component installer |
 | `src-tauri/src/bridge.rs` | local server for the extension |
 | `src-tauri/src/native.rs` | native messaging host |
-| `src/` | UI, Svelte 5 |
+| `src-tauri/ui/` | UI, Slint |
+| `src-tauri/src/ui/` | UI logic |
 | `extension/` | browser extension |
 
 ## Notes

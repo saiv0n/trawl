@@ -1,0 +1,873 @@
+import "fonts/MonaSans-Regular.ttf";
+import "fonts/MonaSans-Medium.ttf";
+import "fonts/MonaSans-SemiBold.ttf";
+import "fonts/JetBrainsMono-Regular.ttf";
+import { ScrollView, ListView } from "std-widgets.slint";
+import { Theme, Ico, Btn, IconBtn, Spinner, Field, Progress, Seg3, Check, Badge, Sheet, Link } from "widgets.slint";
+import { AddDialog, Add } from "add.slint";
+import { Grabber, Grab } from "grab.slint";
+import { SettingsDialog, Cfg } from "settings.slint";
+import { ExtDialog, Ext } from "ext.slint";
+export { Theme, Add, Grab, Cfg, Ext }
+
+export struct TaskItem {
+    id: string,
+    name: string,
+    tip: string,
+    meta: string,
+    meta-err: bool,
+    lv-size: string,
+    lv-speed: string,
+    cat: string,
+    st-text: string,
+    st-icon: string,
+    st-kind: int, // 0 sıradan, 1 iniyor, 2 bitti, 3 hata, 4 bekleniyor
+    st-spin: bool,
+    is-done: bool,
+    ago: string,
+    pct: float,
+    bar: int,
+    notches: int,
+    pct-text: string,
+    size-a: string,
+    size-u: string,
+    size-rest: string,
+    speed: string,
+    eta: string,
+    pri-icon: string,
+    pri-tip: string,
+    has-pri: bool,
+    sel: bool,
+    settle: bool,
+    arrive: bool,
+}
+
+export struct MenuItem { key: string, label: string, icon: string, kbd: string, danger: bool, sep: bool }
+export struct ToastItem { id: int, kind: string, title: string, body: string, a1: string, a2: string }
+export struct Kv { k: string, v: string, ok: bool }
+export struct Detail {
+    id: string,
+    title: string,
+    thumb: image,
+    has-thumb: bool,
+    err: string,
+    show-prog: bool,
+    big: string,
+    sub: string,
+    pct: float,
+    bar: int,
+    segs: [Seg3],
+    phase: string,
+    kv: [Kv],
+    has-limit: bool,
+    limit: int,
+    limits: [string],
+    url: string,
+    page: string,
+    loc: string,
+    done: bool,
+    has-path: bool,
+    can-pause: bool,
+    can-resume: bool,
+    resume-label: string,
+    resume-icon: string,
+    can-update: bool,
+    can-restart: bool,
+}
+
+export global S {
+    in-out property <[TaskItem]> rows;
+    in-out property <int> row-h: 44;
+    in-out property <bool> compact;
+    in-out property <string> filter: "all";
+    in-out property <[int]> counts: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+    in-out property <string> title;
+    in-out property <int> shown;
+    in-out property <bool> has-tasks;
+    in-out property <string> query;
+    in-out property <string> omni;
+    in-out property <int> sel-count;
+    in-out property <bool> any-active;
+    in-out property <bool> any-paused;
+    in-out property <bool> any-done;
+    in-out property <bool> missing-tools;
+    in-out property <bool> detail-open: true;
+    in-out property <bool> has-detail;
+    in-out property <Detail> detail;
+    in-out property <string> sum;
+    in-out property <string> sum-res;
+    in-out property <bool> sum-ok;
+    in-out property <bool> sum-busy;
+    in-out property <string> speed;
+    in-out property <bool> live;
+    in-out property <[float]> hist;
+    in-out property <string> st-active;
+    in-out property <string> st-queued;
+    in-out property <string> st-eta;
+    in-out property <string> st-limit;
+    in-out property <string> st-session;
+    in-out property <string> st-free;
+    in-out property <bool> st-free-low;
+    in-out property <[ToastItem]> toasts;
+    in-out property <[MenuItem]> menu;
+    in-out property <string> menu-head;
+    in-out property <string> modal;
+    in-out property <string> del-title;
+    in-out property <string> del-body;
+    in-out property <string> uu-body;
+    in-out property <string> uu-src;
+    in-out property <string> uu-url;
+    in-out property <string> uu-err;
+    in-out property <bool> uu-busy;
+}
+
+export global Api {
+    callback act(string, string);
+    callback key(string, bool, bool, bool) -> bool;
+    callback row-click(string, bool, bool);
+    callback row-dbl(string);
+    callback row-menu(string, length, length);
+    callback row-primary(string);
+    callback menu-pick(string);
+    callback toast-act(int, int);
+    callback toast-hold(int, bool);
+    callback set-query(string);
+    callback set-filter(string);
+    callback omni(string);
+    callback paste() -> string;
+    callback verify(string);
+    callback set-limit(int);
+    callback update-url(string);
+    callback close-modal();
+}
+
+component NavBtn inherits Rectangle {
+    in property <string> key;
+    in property <string> label;
+    in property <string> icon;
+    in property <int> n;
+    in property <bool> err;
+    in property <string> kbd;
+    property <bool> on: S.filter == key;
+    height: 30px;
+    border-radius: Theme.r1;
+    background: on ? Theme.surface : ta.has-hover ? Theme.hover : transparent;
+    border-width: on ? 1px : 0;
+    border-color: Theme.border-subtle;
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 8px;
+        spacing: 10px;
+        Ico { n: root.icon; filled: root.on; colorize: root.on ? Theme.accent : Theme.text-2; cross-axis-self-alignment: center; }
+        Text { text: root.label; color: root.on || ta.has-hover ? Theme.text : Theme.text-2; font-weight: 500; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+        if root.n > 0: Text { text: root.n; color: root.err ? Theme.error : Theme.text-3; font-size: 12px; vertical-alignment: center; }
+        if root.kbd != "": Text { text: root.kbd; color: Theme.text-3; font-size: 11px; vertical-alignment: center; }
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            if root.key == "@ext" { Api.act("open", "ext"); }
+            else if root.key == "@settings" { Api.act("open", "settings"); }
+            else { Api.set-filter(root.key); }
+        }
+    }
+}
+
+component Sidebar inherits Rectangle {
+    width: 220px;
+    background: Theme.bg-sunken;
+    Rectangle { x: parent.width - 1px; width: 1px; background: Theme.border-subtle; }
+    VerticalLayout {
+        padding: 12px;
+        padding-left: 8px;
+        padding-right: 8px;
+        padding-bottom: 8px;
+        spacing: 10px;
+        Rectangle {
+            height: 34px;
+            Btn { x: 2px; width: parent.width - 4px; text: @tr("Bağlantı ekle"); icon: "plus"; kind: "primary"; kbd: "Ctrl N"; left: true; clicked => { Api.act("open", "add"); } }
+        }
+        ScrollView {
+            vertical-stretch: 1;
+            VerticalLayout {
+                spacing: 1px;
+                alignment: start;
+                NavBtn { key: "all"; label: @tr("Tüm indirmeler"); icon: "list"; n: S.counts[0]; }
+                NavBtn { key: "active"; label: @tr("İndiriliyor"); icon: "down"; n: S.counts[1]; }
+                NavBtn { key: "queued"; label: @tr("Sırada"); icon: "clock"; n: S.counts[2]; }
+                NavBtn { key: "done"; label: @tr("Tamamlanan"); icon: "ok"; n: S.counts[3]; }
+                if S.counts[4] > 0: NavBtn { key: "error"; label: @tr("İndirilemeyen"); icon: "warn"; n: S.counts[4]; err: true; }
+                HorizontalLayout { padding-left: 10px; Text { text: @tr("Tür"); color: Theme.text-3; font-size: 12px; font-weight: 500; height: 34px; vertical-alignment: bottom; } }
+                Rectangle { height: 4px; }
+                NavBtn { key: "video"; label: @tr("Video"); icon: "video"; n: S.counts[5]; }
+                NavBtn { key: "muzik"; label: @tr("Müzik"); icon: "music"; n: S.counts[6]; }
+                NavBtn { key: "belge"; label: @tr("Belgeler"); icon: "doc"; n: S.counts[7]; }
+                NavBtn { key: "program"; label: @tr("Programlar"); icon: "app"; n: S.counts[8]; }
+                NavBtn { key: "arsiv"; label: @tr("Arşivler"); icon: "archive"; n: S.counts[9]; }
+                NavBtn { key: "resim"; label: @tr("Resimler"); icon: "image"; n: S.counts[10]; }
+                NavBtn { key: "diger"; label: @tr("Diğer"); icon: "file"; n: S.counts[11]; }
+            }
+        }
+        Rectangle { height: 1px; background: Theme.border-subtle; }
+        VerticalLayout {
+            spacing: 1px;
+            NavBtn { key: "@ext"; label: @tr("Tarayıcı eklentisi"); icon: "puzzle"; }
+            NavBtn { key: "@settings"; label: @tr("Ayarlar"); icon: "gear"; kbd: "Ctrl ,"; }
+        }
+    }
+}
+
+// sütunlar: ikon, ad, durum, ilerleme, boyut, hız, kalan, eylemler. daralınca önce boyut, sonra hız ve kalan gizlenir
+component Cols {
+    in property <length> w;
+    out property <length> c-st: w < 820px ? 116px : w < 940px ? 124px : 132px;
+    out property <length> c-pr: w < 820px ? 132px : w < 940px ? 148px : 168px;
+    out property <length> c-sz: w < 940px ? 0 : 132px;
+    out property <length> c-sp: w < 820px ? 0 : w < 940px ? 88px : 92px;
+    out property <length> c-eta: w < 820px ? 0 : 76px;
+    out property <length> c-act: w < 820px ? 80px : 92px;
+    out property <bool> narrow: w < 940px;
+    out property <bool> narrower: w < 820px;
+}
+
+component TaskRowView inherits Rectangle {
+    in property <TaskItem> t;
+    in property <length> w;
+    cols := Cols { w: root.w; }
+    height: S.row-h * 1px;
+    background: t.sel ? Theme.selected : ta.has-hover ? Theme.hover : t.settle ? Theme.ok-soft : t.arrive ? Theme.accent-soft : transparent;
+    animate background { duration: t.settle || t.arrive ? 800ms : 0ms; easing: ease-out; }
+    ta := TouchArea {
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.down && e.button == PointerEventButton.right {
+                Api.row-menu(root.t.id, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+            }
+            if e.kind == PointerEventKind.up && e.button == PointerEventButton.left {
+                Api.row-click(root.t.id, e.modifiers.control, e.modifiers.shift);
+            }
+        }
+        double-clicked => { Api.row-dbl(root.t.id); }
+    }
+    if t.sel: Rectangle { x: 0; y: 6px; width: 2px; height: parent.height - 12px; background: Theme.accent; border-radius: 1px; }
+    Rectangle { y: parent.height - 1px; height: 1px; background: Theme.border-subtle; }
+    HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 8px;
+        spacing: 12px;
+        cross-axis-alignment: center;
+        Ico { n: root.t.cat; colorize: root.t.st-kind == 3 ? Theme.error : Theme.text-3; cross-axis-self-alignment: center; }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            min-width: 0;
+            alignment: center;
+            Text { text: root.t.name; color: Theme.text; font-weight: 500; overflow: elide; }
+            if !S.compact: HorizontalLayout {
+                spacing: 0;
+                if !cols.narrower || root.t.meta-err: Text { text: root.t.meta; color: root.t.meta-err ? Theme.error : Theme.text-3; font-size: 12px; overflow: elide; horizontal-stretch: 1; }
+                if cols.narrow && root.t.lv-size != "": Text { text: (cols.narrower ? "" : " · ") + root.t.lv-size; color: Theme.text-2; font-size: 12px; }
+                if cols.narrower && root.t.lv-speed != "": Text { text: " · " + root.t.lv-speed; color: Theme.text-2; font-size: 12px; }
+                if cols.narrower: Rectangle { horizontal-stretch: 1; }
+            }
+        }
+        HorizontalLayout {
+            width: cols.c-st;
+            spacing: 6px;
+            property <color> c: root.t.st-kind == 1 ? Theme.accent : root.t.st-kind == 2 ? Theme.ok : root.t.st-kind == 3 ? Theme.error : root.t.st-kind == 4 ? Theme.warn : Theme.text-3;
+            if root.t.st-spin: Spinner { size: 14px; tint: parent.c; cross-axis-self-alignment: center; }
+            if !root.t.st-spin: Ico {
+                n: root.t.st-icon;
+                size: 14px;
+                filled: root.t.st-kind == 2 || root.t.st-kind == 3;
+                colorize: parent.c;
+                cross-axis-self-alignment: center;
+            }
+            Text { text: root.t.st-text; color: root.t.st-kind == 3 ? Theme.error : root.t.st-kind == 1 ? Theme.text : Theme.text-2; font-size: 12.5px; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+        }
+        HorizontalLayout {
+            width: cols.c-pr;
+            spacing: 10px;
+            if root.t.is-done && !root.t.settle: Text { text: root.t.ago; color: Theme.text-3; vertical-alignment: center; font-size: 12.5px; }
+            if root.t.is-done && root.t.settle: Progress { pct: 1; state: 5; cross-axis-self-alignment: center; }
+            if !root.t.is-done: Progress {
+                pct: root.t.pct;
+                state: root.t.bar;
+                notches: root.t.notches;
+                gap: root.t.sel ? Theme.selected : Theme.bg;
+                cross-axis-self-alignment: center;
+                horizontal-stretch: 1;
+            }
+            if !root.t.is-done: Text { text: root.t.pct-text; width: 34px; color: Theme.text-2; font-size: 12px; horizontal-alignment: right; vertical-alignment: center; }
+        }
+        if cols.c-sz > 0: HorizontalLayout {
+            width: cols.c-sz;
+            alignment: end;
+            Text { text: root.t.size-a; color: Theme.text-2; font-size: 12.5px; vertical-alignment: center; }
+            Text { text: " " + root.t.size-u; color: Theme.text-3; font-size: 12.5px; vertical-alignment: center; }
+            Text { text: root.t.size-rest; color: Theme.text-3; font-size: 12.5px; vertical-alignment: center; }
+        }
+        if cols.c-sp > 0: Text { width: cols.c-sp; text: root.t.speed; color: Theme.text; font-size: 12.5px; horizontal-alignment: right; vertical-alignment: center; overflow: elide; }
+        if cols.c-eta > 0: Text { width: cols.c-eta; text: root.t.eta; color: Theme.text-2; font-size: 12.5px; horizontal-alignment: right; vertical-alignment: center; overflow: elide; }
+        HorizontalLayout {
+            width: cols.c-act;
+            alignment: end;
+            spacing: 2px;
+            property <bool> show: ta.has-hover || root.t.sel;
+            if root.t.has-pri: IconBtn { icon: root.t.pri-icon; tip: root.t.pri-tip; cross-axis-self-alignment: center; clicked => { Api.row-primary(root.t.id); } }
+            IconBtn { icon: "folder"; tip: @tr("Klasörde göster"); opacity: parent.show ? 1 : 0; cross-axis-self-alignment: center; clicked => { Api.act("reveal", root.t.id); } }
+            IconBtn {
+                icon: "more";
+                tip: @tr("eylem" => "Diğer");
+                opacity: parent.show ? 1 : 0;
+                cross-axis-self-alignment: center;
+                clicked => { Api.row-menu(root.t.id, self.absolute-position.x, self.absolute-position.y + self.height); }
+            }
+        }
+    }
+}
+
+component CopyLine inherits VerticalLayout {
+    in property <string> label;
+    in property <string> value;
+    in property <string> icon;
+    in property <string> act;
+    spacing: 4px;
+    Text { text: root.label; color: Theme.text-3; font-size: 12px; font-weight: 500; }
+    Rectangle {
+        height: 32px;
+        border-radius: Theme.r2;
+        background: Theme.surface-2;
+        border-width: 1px;
+        border-color: Theme.border-subtle;
+        HorizontalLayout {
+            padding-left: 10px;
+            padding-right: 2px;
+            spacing: 4px;
+            Text { text: root.value; color: Theme.text-2; font-family: Theme.mono; font-size: 12px; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+            IconBtn { icon: root.icon; size: 14px; cross-axis-self-alignment: center; clicked => { Api.act(root.act, root.value); } }
+        }
+    }
+}
+
+component DetailPanel inherits Rectangle {
+    property <Detail> d: S.detail;
+    width: 340px;
+    background: Theme.bg;
+    Rectangle { x: 0; width: 1px; background: Theme.border-subtle; }
+    VerticalLayout {
+        padding-left: 1px;
+        ScrollView {
+            vertical-stretch: 1;
+            VerticalLayout {
+                padding: 16px;
+                spacing: 16px;
+                alignment: start;
+                if root.d.has-thumb: Rectangle {
+                    height: (parent.width - 32px) * 9 / 16;
+                    border-radius: Theme.r2;
+                    background: Theme.surface-2;
+                    clip: true;
+                    Image { source: root.d.thumb; width: parent.width; height: parent.height; image-fit: cover; }
+                }
+                Text { text: root.d.title; color: Theme.text; font-size: 15px; font-weight: 600; wrap: word-wrap; }
+                if root.d.err != "": Rectangle {
+                    border-radius: Theme.r2;
+                    background: Theme.error-soft;
+                    HorizontalLayout {
+                        padding: 10px;
+                        padding-left: 12px;
+                        spacing: 8px;
+                        Ico { n: "warn"; filled: true; colorize: Theme.error; }
+                        Text { text: root.d.err; color: Theme.text; font-size: 12.5px; wrap: word-wrap; horizontal-stretch: 1; }
+                    }
+                }
+                if root.d.show-prog: VerticalLayout {
+                    spacing: 8px;
+                    HorizontalLayout {
+                        Text { text: root.d.big; color: Theme.text; font-size: 20px; font-weight: 600; }
+                        Text { text: root.d.sub; color: Theme.text-2; font-size: 12.5px; horizontal-alignment: right; vertical-alignment: bottom; horizontal-stretch: 1; }
+                    }
+                    Progress { height: 8px; pct: root.d.pct; state: root.d.bar; segs: root.d.segs; }
+                    if root.d.phase != "": HorizontalLayout {
+                        spacing: 8px;
+                        Spinner { }
+                        Text { text: root.d.phase; color: Theme.text-2; font-size: 12.5px; }
+                    }
+                }
+                VerticalLayout {
+                    spacing: 6px;
+                    for kv in root.d.kv: HorizontalLayout {
+                        spacing: 12px;
+                        Text { width: 80px; text: kv.k; color: Theme.text-3; font-size: 12.5px; }
+                        Text { text: kv.v; color: kv.ok ? Theme.ok : Theme.text; font-size: 12.5px; wrap: word-wrap; horizontal-stretch: 1; }
+                    }
+                    if root.d.has-limit: HorizontalLayout {
+                        spacing: 12px;
+                        Text { width: 80px; text: @tr("Hız sınırı"); color: Theme.text-3; font-size: 12.5px; vertical-alignment: center; }
+                        lim := Rectangle {
+                            height: 24px;
+                            horizontal-stretch: 1;
+                            border-radius: Theme.r2;
+                            border-width: 1px;
+                            border-color: la.has-hover ? Theme.border-strong : Theme.border;
+                            HorizontalLayout {
+                                padding-left: 8px;
+                                padding-right: 6px;
+                                Text { text: root.d.limits[root.d.limit]; color: Theme.text; font-size: 12.5px; vertical-alignment: center; horizontal-stretch: 1; }
+                                Ico { n: "caret"; size: 12px; cross-axis-self-alignment: center; }
+                            }
+                            la := TouchArea { mouse-cursor: pointer; clicked => { pop.show(); } }
+                            pop := PopupWindow {
+                                y: parent.height + 2px;
+                                width: parent.width;
+                                Rectangle {
+                                    background: Theme.surface;
+                                    border-radius: Theme.r2;
+                                    border-width: 1px;
+                                    border-color: Theme.border;
+                                    drop-shadow-blur: 12px;
+                                    drop-shadow-color: #00000033;
+                                    VerticalLayout {
+                                        padding: 4px;
+                                        for l[i] in root.d.limits: Rectangle {
+                                            height: 26px;
+                                            border-radius: Theme.r1;
+                                            background: oa.has-hover ? Theme.hover : i == root.d.limit ? Theme.selected : transparent;
+                                            Text { x: 8px; text: l; color: Theme.text; font-size: 12.5px; vertical-alignment: center; }
+                                            oa := TouchArea { clicked => { Api.set-limit(i); } }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                CopyLine { label: @tr("Bağlantı"); value: root.d.url; icon: "copy"; act: "copy-url"; }
+                if root.d.page != "": CopyLine { label: @tr("Kaynak sayfa"); value: root.d.page; icon: "external"; act: "open-page"; }
+                CopyLine { label: @tr("Konum"); value: root.d.loc; icon: "folder"; act: "reveal-sel"; }
+            }
+        }
+        if root.d.done && root.d.has-path: VerticalLayout {
+            padding: 12px;
+            padding-left: 16px;
+            padding-right: 16px;
+            spacing: 6px;
+            Rectangle { height: 1px; background: Theme.border; }
+            Text { text: @tr("Sağlama"); color: Theme.text-2; font-size: 12px; font-weight: 500; }
+            HorizontalLayout {
+                spacing: 6px;
+                sumf := Field { height: 28px; mono: true; font-size: 11.5px; placeholder: @tr("MD5, SHA-1 ya da SHA-256 yapıştırın"); text <=> S.sum; accepted(v) => { Api.verify(v); } }
+                Btn { text: @tr("Doğrula"); small: true; busy: S.sum-busy; enabled: S.sum != ""; clicked => { Api.verify(S.sum); } }
+            }
+            if S.sum-res != "": Text { text: S.sum-res; color: S.sum-ok ? Theme.ok : Theme.error; font-size: 12px; wrap: word-wrap; }
+        }
+        VerticalLayout {
+            padding: 12px;
+            padding-left: 16px;
+            padding-right: 16px;
+            spacing: 6px;
+            Rectangle { height: 1px; background: Theme.border-subtle; }
+            HorizontalLayout {
+                spacing: 6px;
+                if root.d.done: Btn { text: @tr("Aç"); icon: "external"; kind: "primary"; horizontal-stretch: 1; clicked => { Api.act("open-task", root.d.id); } }
+                if root.d.can-pause: Btn { text: @tr("Duraklat"); icon: "pause"; horizontal-stretch: 1; clicked => { Api.act("pause", root.d.id); } }
+                if root.d.can-resume: Btn { text: root.d.resume-label; icon: root.d.resume-icon; kind: "primary"; horizontal-stretch: 1; clicked => { Api.act("resume", root.d.id); } }
+                if root.d.can-update: Btn { text: @tr("Bağlantıyı güncelle"); icon: "link"; horizontal-stretch: 1; clicked => { Api.act("update-url-open", root.d.id); } }
+            }
+            HorizontalLayout {
+                spacing: 0px;
+                alignment: space-between;
+                if root.d.can-restart: Btn { text: @tr("Baştan indir"); kind: "ghost"; small: true; clicked => { Api.act("restart", root.d.id); } }
+                Btn { text: @tr("Listeden kaldır"); kind: "ghost"; small: true; clicked => { Api.act("remove", root.d.id); } }
+                if root.d.has-path: Btn { text: @tr("Diskten sil"); kind: "ghost"; small: true; clicked => { Api.act("delete-ask", root.d.id); } }
+            }
+        }
+    }
+}
+
+component StatusBar inherits Rectangle {
+    height: 28px;
+    background: Theme.bg-sunken;
+    Rectangle { y: 0; height: 1px; background: Theme.border-subtle; }
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: 16px;
+        HorizontalLayout {
+            spacing: 6px;
+            horizontal-stretch: 0;
+            Ico { n: "down"; size: 13px; colorize: S.live ? Theme.accent : Theme.text-3; cross-axis-self-alignment: center; }
+            Text { min-width: 72px; text: S.speed; color: S.live ? Theme.text : Theme.text-2; font-size: 12px; font-weight: 600; vertical-alignment: center; }
+            Rectangle {
+                width: 96px;
+                height: 14px;
+                cross-axis-self-alignment: center;
+                for v[i] in S.hist: Rectangle {
+                    x: i * (2px + 16px / 39);
+                    width: 2px;
+                    height: v > 0 ? max(1.5px, v * 14px) : 1px;
+                    y: parent.height - self.height;
+                    background: v > 0 ? (i == S.hist.length - 1 ? Theme.accent : Theme.text-3) : Theme.border;
+                }
+            }
+        }
+        Rectangle { width: 1px; height: 14px; cross-axis-self-alignment: center; background: Theme.border; }
+        Text { text: S.st-active; color: Theme.text-2; font-size: 12px; vertical-alignment: center; }
+        if S.st-queued != "": Text { text: S.st-queued; color: Theme.text-2; font-size: 12px; vertical-alignment: center; }
+        if S.st-eta != "": Text { text: S.st-eta; color: Theme.text-2; font-size: 12px; vertical-alignment: center; }
+        Rectangle { horizontal-stretch: 1; }
+        if S.st-limit != "": Text { text: S.st-limit; color: Theme.text-2; font-size: 12px; vertical-alignment: center; }
+        if S.st-session != "": Text { text: S.st-session; color: Theme.text-2; font-size: 12px; vertical-alignment: center; }
+        if S.st-free != "": HorizontalLayout {
+            spacing: 5px;
+            Ico { n: "disk"; size: 13px; colorize: S.st-free-low ? Theme.error : Theme.text-2; cross-axis-self-alignment: center; }
+            Text { text: S.st-free; color: S.st-free-low ? Theme.error : Theme.text-2; font-size: 12px; vertical-alignment: center; }
+        }
+    }
+}
+
+component Toast inherits Rectangle {
+    in property <ToastItem> t;
+    width: 380px;
+    height: hl.preferred-height;
+    border-radius: Theme.r3;
+    background: Theme.surface;
+    border-width: 1px;
+    border-color: Theme.border;
+    drop-shadow-blur: 16px;
+    drop-shadow-offset-y: 6px;
+    drop-shadow-color: #00000033;
+    ta := TouchArea {
+        changed has-hover => { Api.toast-hold(root.t.id, self.has-hover); }
+    }
+    hl := HorizontalLayout {
+        padding: 10px;
+        padding-left: 12px;
+        spacing: 10px;
+        Ico {
+            n: root.t.kind == "ok" ? "ok" : root.t.kind == "error" ? "warn" : root.t.kind == "clip" ? "paste" : root.t.kind == "warn" ? "power" : "info";
+            filled: root.t.kind == "ok" || root.t.kind == "error";
+            colorize: root.t.kind == "ok" ? Theme.ok : root.t.kind == "error" ? Theme.error : root.t.kind == "warn" ? Theme.warn : Theme.accent;
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: 2px;
+            alignment: center;
+            Text { text: root.t.title; color: Theme.text; font-weight: 600; wrap: word-wrap; }
+            if root.t.body != "": Text { text: root.t.body; color: Theme.text-2; font-size: 12.5px; overflow: elide; }
+        }
+        if root.t.a1 != "": Btn { text: root.t.a1; small: true; kind: "primary"; cross-axis-self-alignment: center; clicked => { Api.toast-act(root.t.id, 0); } }
+        if root.t.a2 != "": Btn { text: root.t.a2; small: true; cross-axis-self-alignment: center; clicked => { Api.toast-act(root.t.id, 1); } }
+        IconBtn { icon: "x"; size: 13px; cross-axis-self-alignment: center; clicked => { Api.toast-act(root.t.id, -1); } }
+    }
+}
+
+export component MainWindow inherits Window {
+    title: "Trawl";
+    icon: @image-url("../icons/128x128.png");
+    preferred-width: 1320px;
+    preferred-height: 840px;
+    min-width: 1000px;
+    min-height: 640px;
+    background: Theme.bg;
+    default-font-family: "Mona Sans";
+    default-font-size: 13px;
+    forward-focus: fs;
+
+    property <length> menu-x;
+    property <length> menu-y;
+    property <length> menu-h: S.menu.length * 28px + (S.menu-head != "" ? 26px : 0px) + 8px;
+    public function show-menu(x: length, y: length) {
+        root.menu-x = min(x, root.width - 232px);
+        root.menu-y = max(4px, min(y, root.height - root.menu-h - 8px));
+        menu.show();
+    }
+    public function focus-list() { fs.focus(); }
+    public function hide-menu() { menu.close(); }
+    public function focus-search() { search.focus-in(); search.select-text(); }
+    public function focus-omni() { omnif.focus-in(); }
+    public function scroll-to(i: int) {
+        if i * S.row-h * 1px < -list.content-y { list.content-y = -i * S.row-h * 1px; }
+        else if (i + 1) * S.row-h * 1px > -list.content-y + list.visible-height { list.content-y = -((i + 1) * S.row-h * 1px - list.visible-height); }
+    }
+
+    cols := Cols { w: root.width - 220px - (S.detail-open && S.has-detail ? 341px : 0px) - 14px; }
+    fs := FocusScope {
+        key-pressed(e) => {
+            if Api.key(e.text, e.modifiers.control, e.modifiers.shift, e.modifiers.alt) { return accept; }
+            return reject;
+        }
+        VerticalLayout {
+            HorizontalLayout {
+                vertical-stretch: 1;
+                Sidebar { }
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    // araç çubuğu
+                    HorizontalLayout {
+                        padding: 12px;
+                        padding-left: 16px;
+                        padding-right: 16px;
+                        spacing: 8px;
+                        Rectangle {
+                            height: 36px;
+                            horizontal-stretch: 1;
+                            border-radius: Theme.r2;
+                            background: Theme.surface;
+                            border-width: 1px;
+                            border-color: omnif.has-focus ? Theme.accent : Theme.border;
+                            HorizontalLayout {
+                                padding-left: 12px;
+                                padding-right: 4px;
+                                spacing: 8px;
+                                Ico { n: "link"; size: 15px; colorize: Theme.text-3; cross-axis-self-alignment: center; }
+                                omnif := Field {
+                                    cross-axis-self-alignment: center;
+                                    height: 32px;
+                                    border-width: 0;
+                                    background: transparent;
+                                    mono: true;
+                                    font-size: 12.5px;
+                                    horizontal-stretch: 1;
+                                    placeholder: @tr("Bağlantı yapıştırın: video, oynatma listesi, dosya ya da herhangi bir sayfa");
+                                    text <=> S.omni;
+                                    accepted(v) => { Api.omni(v); }
+                                }
+                                IconBtn { icon: "paste"; tip: @tr("Panodan yapıştır"); cross-axis-self-alignment: center; clicked => { S.omni = Api.paste(); } }
+                            }
+                        }
+                        Btn { height: 36px; text: @tr("İndir"); icon: "down"; kind: "primary"; enabled: S.omni != ""; clicked => { Api.omni(S.omni); } }
+                        search := Field {
+                            height: 36px;
+                            width: 220px;
+                            placeholder: @tr("İndirmelerde ara") + "   Ctrl F";
+                            text <=> S.query;
+                            edited(v) => { Api.set-query(v); }
+                        }
+                        IconBtn { width: 36px; height: 36px; icon: "panel"; size: 16px; on: S.detail-open; tip: @tr("Ayrıntılar (Enter)"); clicked => { S.detail-open = !S.detail-open; } }
+                    }
+                    if S.missing-tools: Rectangle {
+                        height: 44px;
+                        HorizontalLayout { padding-left: 16px; padding-right: 16px; padding-bottom: 8px;
+                        Rectangle {
+                            border-radius: Theme.r2;
+                            background: Theme.accent-soft;
+                            HorizontalLayout {
+                                padding-left: 12px;
+                                padding-right: 6px;
+                                spacing: 10px;
+                                Ico { n: "box"; colorize: Theme.accent-text; cross-axis-self-alignment: center; }
+                                Text { text: @tr("Video siteleri için bileşenler kurulu değil.") + " " + @tr("yt-dlp, ffmpeg ve deno yaklaşık 150 MB; uygulama klasörüne kurulur."); color: Theme.text-2; font-size: 12.5px; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+                                Btn { text: @tr("Kur"); small: true; cross-axis-self-alignment: center; clicked => { Api.act("open", "settings:bilesen"); } }
+                            }
+                        } }
+                    }
+                    // liste başlığı
+                    HorizontalLayout {
+                        height: 40px;
+                        padding-left: 16px;
+                        padding-right: 16px;
+                        spacing: 4px;
+                        if S.sel-count > 1: HorizontalLayout {
+                            spacing: 4px;
+                            alignment: start;
+                            Text { text: @tr("{0} indirme seçildi", S.sel-count); color: Theme.text; font-weight: 600; vertical-alignment: center; }
+                            Rectangle { width: 8px; }
+                            Btn { cross-axis-self-alignment: center; text: @tr("Sürdür"); icon: "play"; small: true; clicked => { Api.act("bulk", "resume"); } }
+                            Btn { cross-axis-self-alignment: center; text: @tr("Duraklat"); icon: "pause"; small: true; clicked => { Api.act("bulk", "pause"); } }
+                            Btn { cross-axis-self-alignment: center; text: @tr("Listeden kaldır"); icon: "x"; small: true; clicked => { Api.act("bulk", "remove"); } }
+                            Btn { cross-axis-self-alignment: center; text: @tr("Diskten sil"); icon: "trash"; small: true; kind: "danger"; clicked => { Api.act("bulk", "delete"); } }
+                            Btn { cross-axis-self-alignment: center; text: @tr("Seçimi kaldır"); small: true; kind: "ghost"; clicked => { Api.act("bulk", "clear"); } }
+                        }
+                        if S.sel-count <= 1: HorizontalLayout {
+                            spacing: 8px;
+                            Text { text: S.title; color: Theme.text; font-size: 16px; font-weight: 600; vertical-alignment: center; }
+                            Text { text: S.shown; color: Theme.text-3; font-size: 13px; vertical-alignment: center; }
+                            Rectangle { horizontal-stretch: 1; }
+                            if S.any-paused: Btn { cross-axis-self-alignment: center; text: @tr("Tümünü sürdür"); icon: "play"; small: true; kind: "ghost"; clicked => { Api.act("resume-all", ""); } }
+                            if S.any-active: Btn { cross-axis-self-alignment: center; text: @tr("Tümünü duraklat"); icon: "pause"; small: true; kind: "ghost"; clicked => { Api.act("pause-all", ""); } }
+                            if S.any-done: Btn { cross-axis-self-alignment: center; text: @tr("Bitenleri kaldır"); icon: "check"; small: true; kind: "ghost"; clicked => { Api.act("clear-done", ""); } }
+                        }
+                    }
+                    Rectangle { height: 1px; background: Theme.border-subtle; }
+                    HorizontalLayout {
+                        vertical-stretch: 1;
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            if S.has-tasks: Rectangle {
+                                height: 30px;
+                                HorizontalLayout {
+                                    x: 0;
+                                    width: parent.width;
+                                    padding-left: 14px;
+                                    padding-right: 8px;
+                                    spacing: 12px;
+                                    Rectangle { width: 16px; }
+                                    Text { text: @tr("Ad"); color: Theme.text-3; font-size: 12px; font-weight: 500; vertical-alignment: center; horizontal-stretch: 1; }
+                                    Text { width: cols.c-st; text: @tr("Durum"); color: Theme.text-3; font-size: 12px; font-weight: 500; vertical-alignment: center; }
+                                    Text { width: cols.c-pr; text: @tr("İlerleme"); color: Theme.text-3; font-size: 12px; font-weight: 500; vertical-alignment: center; }
+                                    if cols.c-sz > 0: Text { width: cols.c-sz; text: @tr("Boyut"); color: Theme.text-3; font-size: 12px; font-weight: 500; vertical-alignment: center; horizontal-alignment: right; }
+                                    if cols.c-sp > 0: Text { width: cols.c-sp; text: @tr("Hız"); color: Theme.text-3; font-size: 12px; font-weight: 500; vertical-alignment: center; horizontal-alignment: right; }
+                                    if cols.c-eta > 0: Text { width: cols.c-eta; text: @tr("Kalan"); color: Theme.text-3; font-size: 12px; font-weight: 500; vertical-alignment: center; horizontal-alignment: right; }
+                                    Rectangle { width: cols.c-act; }
+                                }
+                                Rectangle { y: parent.height - 1px; height: 1px; background: Theme.border-subtle; }
+                            }
+                            Rectangle {
+                                vertical-stretch: 1;
+                                TouchArea { clicked => { Api.act("bulk", "clear"); fs.focus(); } }
+                                list := ListView {
+                                    visible: S.rows.length > 0;
+                                    for t in S.rows: TaskRowView { t: t; w: cols.w; }
+                                }
+                                if S.rows.length == 0: VerticalLayout {
+                                    alignment: center;
+                                    padding: 32px;
+                                    if S.query != "": VerticalLayout {
+                                        spacing: 12px;
+                                        alignment: center;
+                                        Text { text: @tr("“{0}” ile eşleşen indirme yok.", S.query); color: Theme.text-2; font-weight: 500; horizontal-alignment: center; }
+                                        HorizontalLayout { alignment: center; Btn { text: @tr("Aramayı temizle"); small: true; clicked => { S.query = ""; Api.set-query(""); } } }
+                                    }
+                                    if S.query == "" && S.filter != "all" && S.has-tasks: VerticalLayout {
+                                        spacing: 12px;
+                                        alignment: center;
+                                        Text { text: @tr("Bu görünümde indirme yok."); color: Theme.text-2; font-weight: 500; horizontal-alignment: center; }
+                                        HorizontalLayout { alignment: center; Btn { text: @tr("Tümünü göster"); small: true; clicked => { Api.set-filter("all"); } } }
+                                    }
+                                    if S.query == "" && !S.has-tasks: HorizontalLayout {
+                                        alignment: center;
+                                        Rectangle {
+                                            width: min(560px, parent.width);
+                                            border-radius: Theme.r3;
+                                            border-width: 1.5px;
+                                            border-color: Theme.border-strong;
+                                            VerticalLayout {
+                                                padding: 40px;
+                                                padding-left: 32px;
+                                                padding-right: 32px;
+                                                spacing: 12px;
+                                                Text { text: @tr("Başlamak için bir bağlantı bırakın"); color: Theme.text; font-size: 24px; font-weight: 600; horizontal-alignment: center; wrap: word-wrap; }
+                                                Text { text: @tr("Bağlantıyı Ctrl V ile yapıştırın. Video, oynatma listesi, doğrudan dosya ya da içinde dosya olan herhangi bir sayfa olabilir."); color: Theme.text-2; horizontal-alignment: center; wrap: word-wrap; }
+                                                HorizontalLayout {
+                                                    alignment: center;
+                                                    spacing: 8px;
+                                                    padding-top: 8px;
+                                                    Btn { text: @tr("Bağlantı ekle"); icon: "plus"; kind: "primary"; large: true; clicked => { Api.act("open", "add"); } }
+                                                    Btn { text: @tr("Tarayıcı eklentisini kur"); kind: "ghost"; large: true; clicked => { Api.act("open", "ext"); } }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        if S.detail-open && S.has-detail: DetailPanel { }
+                    }
+                }
+            }
+            StatusBar { }
+        }
+    }
+
+    menu := PopupWindow {
+        x: root.menu-x;
+        y: root.menu-y;
+        width: 224px;
+        close-policy: close-on-click-outside;
+        menu-box := Rectangle {
+            background: Theme.surface;
+            border-radius: Theme.r3;
+            border-width: 1px;
+            border-color: Theme.border;
+            drop-shadow-blur: 16px;
+            drop-shadow-offset-y: 6px;
+            drop-shadow-color: #00000038;
+            VerticalLayout {
+                padding: 4px;
+                if S.menu-head != "": HorizontalLayout { padding-left: 8px; Text { text: S.menu-head; color: Theme.text-3; font-size: 12px; height: 26px; vertical-alignment: center; } }
+                for it in S.menu: Rectangle {
+                    height: it.sep ? 9px : 28px;
+                    border-radius: Theme.r1;
+                    background: !it.sep && ma.has-hover ? Theme.hover : transparent;
+                    if it.sep: Rectangle { height: 1px; background: Theme.border-subtle; }
+                    if !it.sep: HorizontalLayout {
+                        padding-left: 8px;
+                        padding-right: 8px;
+                        spacing: 10px;
+                        Ico { n: it.icon; size: 14px; colorize: it.danger ? Theme.error : Theme.text-2; cross-axis-self-alignment: center; }
+                        Text { text: it.label; color: it.danger ? Theme.error : Theme.text; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+                        if it.kbd != "": Text { text: it.kbd; color: Theme.text-3; font-size: 11px; vertical-alignment: center; }
+                    }
+                    ma := TouchArea { enabled: !it.sep; clicked => { menu.close(); Api.menu-pick(it.key); } }
+                }
+            }
+        }
+    }
+
+    // bildirimler sağ altta, en yenisi altta
+    VerticalLayout {
+        x: root.width - 380px - 16px;
+        y: root.height - self.preferred-height - 40px;
+        width: 380px;
+        spacing: 8px;
+        for t in S.toasts: Toast { t: t; }
+    }
+
+    if S.modal == "add": AddDialog { }
+    if S.modal == "grab": Grabber { }
+    if S.modal == "settings": SettingsDialog { }
+    if S.modal == "ext": ExtDialog { }
+    if S.modal == "confirm-delete": Sheet {
+        w: 440px;
+        dismiss => { Api.close-modal(); }
+        VerticalLayout {
+            padding: 20px;
+            spacing: 10px;
+            Text { text: S.del-title; color: Theme.text; font-size: 16px; font-weight: 600; wrap: word-wrap; }
+            Text { text: S.del-body; color: Theme.text-2; wrap: word-wrap; }
+            HorizontalLayout {
+                padding-top: 10px;
+                spacing: 8px;
+                alignment: end;
+                Btn { text: @tr("Vazgeç"); clicked => { Api.close-modal(); } }
+                Btn { text: @tr("Dosyaları sil"); kind: "danger-fill"; clicked => { Api.act("delete-confirm", ""); } }
+            }
+        }
+    }
+    if S.modal == "update-url": Sheet {
+        w: 440px;
+        dismiss => { Api.close-modal(); }
+        VerticalLayout {
+            padding: 20px;
+            spacing: 10px;
+            Text { text: @tr("Bağlantıyı güncelle"); color: Theme.text; font-size: 16px; font-weight: 600; }
+            Text { text: S.uu-body; color: Theme.text-2; wrap: word-wrap; }
+            Text { text: S.uu-src; color: Theme.text-3; font-size: 12px; font-family: Theme.mono; overflow: elide; }
+            uuf := Field { height: 36px; mono: true; placeholder: "https://"; text <=> S.uu-url; accepted(v) => { Api.update-url(v); } init => { self.focus-in(); } }
+            if S.uu-err != "": Text { text: S.uu-err; color: Theme.error; font-size: 12.5px; wrap: word-wrap; }
+            HorizontalLayout {
+                padding-top: 10px;
+                spacing: 8px;
+                alignment: end;
+                Btn { text: @tr("Vazgeç"); clicked => { Api.close-modal(); } }
+                Btn { text: @tr("Güncelle ve sürdür"); kind: "primary"; busy: S.uu-busy; enabled: S.uu-url != ""; clicked => { Api.update-url(S.uu-url); } }
+            }
+        }
+    }
+}
+
+export component Tray inherits SystemTrayIcon {
+    icon: @image-url("../icons/128x128.png");
+    tooltip: "Trawl";
+    title: "Trawl";
+    callback act(string);
+    clicked => { root.act("show"); }
+    Menu {
+        MenuItem { title: @tr("Trawl'ı aç"); activated => { root.act("show"); } }
+        MenuSeparator { }
+        MenuItem { title: @tr("Hepsini duraklat"); activated => { root.act("pause-all"); } }
+        MenuItem { title: @tr("Hepsini sürdür"); activated => { root.act("resume-all"); } }
+        MenuSeparator { }
+        MenuItem { title: @tr("Çık"); activated => { root.act("quit"); } }
+    }
+}

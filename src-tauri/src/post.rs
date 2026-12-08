@@ -297,7 +297,7 @@ pub async fn run(m: &Arc<Manager>, t: &Arc<Task>) -> Result<(), String> {
         let _ = tokio::process::Command::new("sh").arg("-c").arg(expand_cmd(&s.run_cmd, &path)).no_window().spawn();
     }
     if s.open_done {
-        let _ = tauri_plugin_opener::open_path(&opened, None::<&str>);
+        let _ = crate::app::open_path(&opened);
     }
     Ok(())
 }

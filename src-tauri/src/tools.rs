@@ -8,7 +8,7 @@ use anyhow::{bail, Result};
 use futures_util::StreamExt;
 use serde::Serialize;
 use std::path::Path;
-use tauri::{AppHandle, Emitter};
+use crate::app::{App as AppHandle, Ev};
 
 const YT: &str = "https://github.com/yt-dlp/yt-dlp/releases/latest/download/";
 const DN: &str = "https://github.com/denoland/deno/releases/latest/download/";
@@ -32,7 +32,7 @@ fn lock() -> &'static tokio::sync::Mutex<()> {
     L.get_or_init(Default::default)
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, Clone, Default)]
 pub struct ToolStatus {
     pub ytdlp: String,
     pub ytdlp_version: String,
@@ -129,10 +129,10 @@ async fn fetch(app: &AppHandle, name: &str, url: &str) -> Result<Vec<u8>> {
         buf.extend_from_slice(&c?);
         if last.elapsed().as_millis() > 120 {
             last = std::time::Instant::now();
-            let _ = app.emit("tools-progress", serde_json::json!({"name": name, "done": buf.len(), "total": total}));
+            app.send(Ev::Tools(serde_json::json!({"name": name, "done": buf.len(), "total": total})));
         }
     }
-    let _ = app.emit("tools-progress", serde_json::json!({"name": name, "done": buf.len(), "total": total}));
+    app.send(Ev::Tools(serde_json::json!({"name": name, "done": buf.len(), "total": total})));
     Ok(buf)
 }
 
@@ -156,7 +156,7 @@ async fn install_deno(app: &AppHandle) -> Result<()> {
 
 async fn install_ffmpeg(app: &AppHandle) -> Result<()> {
     let b = fetch_checked(app, "ffmpeg", &format!("{FF}{}", ASSETS.2), FFMPEG_SUM).await?;
-    let _ = app.emit("tools-progress", serde_json::json!({"name": "ffmpeg", "stage": "Açılıyor"}));
+    app.send(Ev::Tools(serde_json::json!({"name": "ffmpeg", "stage": "Açılıyor"})));
     let dir = bin_dir();
     #[cfg(not(windows))]
     return tokio::task::spawn_blocking(move || -> Result<()> {
