@@ -210,7 +210,7 @@ async fn instance(State(m): State<Arc<Manager>>, h: HeaderMap, Json(r): Json<Ins
         return StatusCode::FORBIDDEN;
     }
     show(&m.app);
-    if r.url.starts_with("http") {
+    if r.url.starts_with("http") || crate::torrent::is_torrent(&r.url) {
         m.notice(json!({"type": "external", "url": r.url}));
     }
     StatusCode::OK

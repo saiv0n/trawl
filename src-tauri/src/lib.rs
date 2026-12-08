@@ -1,6 +1,7 @@
 mod app;
 mod bridge;
 mod fetch;
+mod torrent;
 mod hosters;
 mod http;
 mod manager;
@@ -84,6 +85,11 @@ fn set_settings(m: M, s: Settings) {
 async fn analyze(url: String, headers: Option<BTreeMap<String, String>>) -> R<Value> {
     let url = url.trim().to_string();
     let h = headers.unwrap_or_default();
+    if torrent::is_torrent(&url) {
+        let name = torrent::name_of(&url);
+        let p = http::Probe { url: url.clone(), size: torrent::size_of(&url), resumable: true, name: name.clone(), ..Default::default() };
+        return Ok(json!({"kind": "http", "http": p, "category": category_of(&name)}));
+    }
     if !url.starts_with("http://") && !url.starts_with("https://") {
         return Err("Geçerli bir bağlantı değil".into());
     }
@@ -356,6 +362,9 @@ fn quit(m: &Manager) {
 
 fn looks_downloadable(u: &str) -> bool {
     let u = u.trim();
+    if u.starts_with("magnet:?") {
+        return true;
+    }
     if !(u.starts_with("http://") || u.starts_with("https://")) || u.len() > 4000 || u.contains(char::is_whitespace) {
         return false;
     }
@@ -366,7 +375,7 @@ fn looks_downloadable(u: &str) -> bool {
 // uzantısız bağlantıları yoklamıyoruz, kopyalanan her adrese istek atmak gizliliğe aykırı
 fn clip_urls(text: &str) -> Vec<String> {
     static RE: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
-    let re = RE.get_or_init(|| regex::Regex::new(r#"https?://[^\s<>"'`\x00-\x1f]+"#).unwrap());
+    let re = RE.get_or_init(|| regex::Regex::new(r#"(?:https?://|magnet:\?)[^\s<>"'`\x00-\x1f]+"#).unwrap());
     let mut out: Vec<String> = vec![];
     for m in re.find_iter(text) {
         let u = m.as_str().trim_end_matches([')', ']', '}', ',', '.', ';', ':', '!', '?']);
@@ -453,7 +462,7 @@ pub fn run() {
         native::run_host(origin);
         return;
     }
-    let url = std::env::args().find(|a| a.starts_with("http"));
+    let url = std::env::args().skip(1).find(|a| a.starts_with("http") || torrent::is_torrent(a));
     if bridge::hand_off(url.as_deref()) {
         return;
     }

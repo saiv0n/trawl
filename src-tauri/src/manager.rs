@@ -497,6 +497,7 @@ impl Manager {
             let r = match kind {
                 Kind::Http => http::run(t.clone(), m.clone()).await,
                 Kind::Media => media::run(t.clone(), m.clone()).await,
+                Kind::Torrent => crate::torrent::run(t.clone(), m.clone()).await,
             };
             t.conns.store(0, Ordering::Relaxed);
             // sağlama ya da tarama tutmazsa normal bir hata gibi gösterilsin
@@ -626,6 +627,8 @@ impl Manager {
 
     #[allow(clippy::too_many_arguments)]
     pub fn add_http(&self, url: String, name: String, headers: BTreeMap<String, String>, folder: String, conns: u32, start: bool, page: String) -> String {
+        let torrent = crate::torrent::is_torrent(&url);
+        let name = if name.is_empty() && torrent { crate::torrent::name_of(&url) } else { name };
         let name = if name.is_empty() { String::new() } else { safe_name(&name) };
         let cat = category_of(if name.is_empty() { &url } else { &name });
         let fallback = name_from_url(&url);
@@ -633,7 +636,8 @@ impl Manager {
         let folder = if folder.is_empty() { self.folder_by_rule(if name.is_empty() { &fallback } else { &name }, &url, &cat) } else { folder };
         self.push(TaskData {
             id: uuid::Uuid::new_v4().simple().to_string()[..12].to_string(),
-            kind: Kind::Http,
+            kind: if torrent { Kind::Torrent } else { Kind::Http },
+            size: if torrent { crate::torrent::size_of(&url) } else { 0 },
             url,
             page,
             name,

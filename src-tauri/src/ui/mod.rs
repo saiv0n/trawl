@@ -933,7 +933,7 @@ impl Ctl {
     fn paste_add(&mut self) {
         let c = crate::read_clipboard();
         let c = c.trim();
-        if !(c.starts_with("http://") || c.starts_with("https://")) {
+        if !(c.starts_with("http://") || c.starts_with("https://") || c.starts_with("magnet:?")) {
             return;
         }
         self.open_add(c, Default::default(), "");

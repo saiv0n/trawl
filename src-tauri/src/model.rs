@@ -9,6 +9,7 @@ use tokio_util::sync::CancellationToken;
 pub enum Kind {
     Http,
     Media,
+    Torrent,
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]

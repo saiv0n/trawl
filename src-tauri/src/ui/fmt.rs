@@ -213,6 +213,11 @@ pub fn expand_batch(s: &str, max: usize) -> Vec<String> {
     let re = RE.get_or_init(|| regex::Regex::new(r"(?i)\[(\d+)-(\d+)\]|\[([a-z])-([a-z])\]").unwrap());
     let mut parts = vec![];
     for w in s.split_whitespace() {
+        // magnet'in içindeki izleyici adresleri ayrı bağlantı sayılmasın
+        if w.starts_with("magnet:?") {
+            parts.push(w);
+            continue;
+        }
         let lw = w.to_ascii_lowercase();
         let mut idx: Vec<usize> = lw.match_indices("http://").chain(lw.match_indices("https://")).map(|(i, _)| i).collect();
         idx.sort();

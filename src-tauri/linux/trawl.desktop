@@ -1,7 +1,8 @@
 [Desktop Entry]
 Categories=Utility;Network;
 Comment=Trawl Download Manager
-Exec=trawl
+Exec=trawl %u
+MimeType=x-scheme-handler/magnet;application/x-bittorrent;
 Icon=trawl
 Name=Trawl
 StartupWMClass=trawl

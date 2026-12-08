@@ -430,7 +430,7 @@ pub(super) fn open_add(c: &mut Ctl, url: &str, headers: BTreeMap<String, String>
         a.set_phase("input".into());
         let clip = crate::read_clipboard();
         let clip = clip.trim();
-        if clip.starts_with("http://") || clip.starts_with("https://") {
+        if clip.starts_with("http://") || clip.starts_with("https://") || clip.starts_with("magnet:?") {
             a.set_input(ss(clip));
         }
     } else {
@@ -439,7 +439,7 @@ pub(super) fn open_add(c: &mut Ctl, url: &str, headers: BTreeMap<String, String>
 }
 
 pub(super) fn open_batch(c: &mut Ctl, text: &str) {
-    if !text.contains("http://") && !text.contains("https://") {
+    if !text.contains("http://") && !text.contains("https://") && !text.contains("magnet:?") {
         c.toast("error", &t("Dosyada bağlantı yok"), "", 5000, vec![]);
         return;
     }

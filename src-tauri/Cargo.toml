@@ -15,6 +15,8 @@ category = "Utility"
 before-packaging-command = "cargo build --release"
 icons = ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.ico"]
 resources = [{ src = "../extension", target = "extension" }]
+deep-link-protocols = [{ schemes = ["magnet"] }]
+file-associations = [{ extensions = ["torrent"], mime-type = "application/x-bittorrent", description = "Torrent" }]
 
 [package.metadata.packager.deb]
 section = "net"
@@ -78,8 +80,9 @@ trash = "5"
 sha2 = "0.10"
 sha1 = "0.10"
 md-5 = "0.10"
-wreq = { version = "0.16", default-features = false, features = ["webpki-roots", "tokio-rt", "cookies", "gzip", "brotli", "deflate", "charset", "prefix-symbols"] }
+wreq = { version = "0.16", default-features = false, features = ["webpki-roots", "tokio-rt", "cookies", "gzip", "brotli", "deflate", "charset"] }
 wreq-util = "0.2"
+librqbit = { version = "9.1", default-features = false, features = ["rust-tls"] }
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 
 [target.'cfg(windows)'.dependencies]

@@ -247,7 +247,8 @@ pub async fn run(m: &Arc<Manager>, t: &Arc<Task>) -> Result<(), String> {
         let src = if d.src.is_empty() { d.url.clone() } else { d.src.clone() };
         (d.path.clone(), src, d.page.clone(), d.name.clone(), d.headers.clone(), d.kind == crate::model::Kind::Http)
     };
-    if path.is_empty() {
+    // shortcut: torrent çok dosyalı klasör olabiliyor, sağlama ve virüs taraması atlanıyor
+    if path.is_empty() || t.d.lock().kind == crate::model::Kind::Torrent {
         return Ok(());
     }
     if !Path::new(&path).is_file() {

@@ -262,6 +262,14 @@ pub fn parse(page_url: &str, html: &str) -> Page {
         let v = a.value();
         let h = v.attr("href").unwrap_or("");
         let text: String = a.text().collect::<String>().split_whitespace().collect::<Vec<_>>().join(" ");
+        if h.trim_start().starts_with("magnet:?") {
+            let u = h.trim().to_string();
+            if c.seen.insert(u.clone()) {
+                let name = crate::torrent::name_of(&u);
+                c.items.push(Item { url: u.clone(), kind: "other".into(), name: if name.is_empty() { text.clone() } else { name }, ext: "torrent".into(), size: crate::torrent::size_of(&u), title: text, source: "a".into(), page: page_url.into(), ..Default::default() });
+            }
+            continue;
+        }
         let Some(u) = absolutize(&base, h) else { continue };
         // barındırma sayfası; fuckingfast dosya adını #'tan sonra veriyor, o yüzden parçayı koru
         if let Some(full) = base.join(h.trim()).ok().map(|x| x.to_string()).filter(|x| crate::hosters::is_page(x)) {
