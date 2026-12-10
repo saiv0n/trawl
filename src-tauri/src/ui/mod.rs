@@ -1382,6 +1382,9 @@ impl Ctl {
         let s = |k: &str| n[k].as_str().unwrap_or("").to_string();
         let modal_open = !self.s().get_modal().is_empty();
         match n["type"].as_str().unwrap_or("") {
+            "ext_old" => {
+                self.toast("info", &t("Tarayıcı eklentisi eski"), &tf("Eklenti {have}, güncel {want}. Tarayıcının eklentiler sayfasında Trawl'ı yenile.", &[("have", s("have")), ("want", s("want"))]), 30000, vec![]);
+            }
             "done" => {
                 let id = s("id");
                 if self.last_done.is_none_or(|t| t.elapsed() > Duration::from_secs(1)) {

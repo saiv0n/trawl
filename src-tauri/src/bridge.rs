@@ -74,6 +74,17 @@ pub fn show(app: &crate::app::App) {
     app.send(crate::app::Ev::Show);
 }
 
+/// uygulamayla gelen eklentinin sürümü
+fn ext_version() -> String {
+    let m: Value = serde_json::from_str(include_str!("../../extension/manifest.json")).unwrap_or_default();
+    m["version"].as_str().unwrap_or("").to_string()
+}
+
+fn older(have: &str, want: &str) -> bool {
+    let p = |s: &str| s.split('.').map(|x| x.parse::<u32>().unwrap_or(0)).collect::<Vec<_>>();
+    !want.is_empty() && p(have) < p(want)
+}
+
 async fn ping(State(m): State<Arc<Manager>>, h: HeaderMap, Query(q): Query<BTreeMap<String, String>>) -> Json<Value> {
     // ping'de sürüm ve tarayıcı da geliyor (GET'te Origin her zaman olmuyor)
     if !from_ext(&h) {
@@ -85,6 +96,12 @@ async fn ping(State(m): State<Arc<Manager>>, h: HeaderMap, Query(q): Query<BTree
         }
         m.ext_seen.store(crate::model::now(), std::sync::atomic::Ordering::Relaxed);
         *m.ext_info.lock() = (v.chars().take(20).collect(), q.get("b").map(|b| b.chars().take(20).collect()).unwrap_or_default());
+        // paketlenmiş eklenti kendiliğinden yenilenmiyor, uygulama güncellense de tarayıcıda eskisi kalıyor
+        static WARNED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+        let want = ext_version();
+        if older(v, &want) && !WARNED.swap(true, std::sync::atomic::Ordering::Relaxed) {
+            m.notice(json!({"type": "ext_old", "have": v.chars().take(20).collect::<String>(), "want": want}));
+        }
     }
     let s = m.settings.lock();
     let exts: Vec<String> = s.intercept_exts.split_whitespace().map(|e| e.trim_start_matches('.').to_lowercase()).collect();
@@ -279,6 +296,13 @@ pub async fn serve(m: Arc<Manager>) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn ext_older() {
+        assert!(super::older("1.7.0", "1.7.1") && super::older("1.6.9", "1.7.0") && super::older("1.7", "1.7.1"));
+        assert!(!super::older("1.7.1", "1.7.1") && !super::older("1.10.0", "1.9.0") && !super::older("1.0", ""));
+        assert!(!super::ext_version().is_empty());
+    }
+
     #[test]
     fn only_trawl_extension_origin() {
         let id = crate::native::CHROME_IDS[0];

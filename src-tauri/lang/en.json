@@ -523,5 +523,7 @@
   "Kapatınca kendini günceller": "Updates itself when you close it",
   "Şimdi yeniden başlat": "Restart now",
   "Trawl {v} çıktı": "Trawl {v} is out",
-  "Güncellenemedi": "Could not update"
+  "Güncellenemedi": "Could not update",
+  "Tarayıcı eklentisi eski": "Browser extension is out of date",
+  "Eklenti {have}, güncel {want}. Tarayıcının eklentiler sayfasında Trawl'ı yenile.": "Extension {have}, latest {want}. Reload Trawl on your browser's extensions page."
 }
